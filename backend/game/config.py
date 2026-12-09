@@ -84,3 +84,9 @@ MAX_BET = 10_000  # 100.00
 MAX_SESSIONS_PER_PLAYER = int(os.environ.get("MAX_SESSIONS_PER_PLAYER", "1"))
 MAX_ACTIVE_SESSIONS = int(os.environ.get("MAX_ACTIVE_SESSIONS", "100"))
 SESSION_IDLE_TIMEOUT = int(os.environ.get("SESSION_IDLE_TIMEOUT", "1800"))  # seconds
+
+# ASSUMPTION: minimum time between two spins in one session, in seconds
+# (env MIN_SPIN_INTERVAL). The spin API's per-player rate limit is derived from
+# it and MAX_SESSIONS_PER_PLAYER: at most
+# 60 * MAX_SESSIONS_PER_PLAYER / MIN_SPIN_INTERVAL spins per minute. Must be > 0.
+MIN_SPIN_INTERVAL = float(os.environ.get("MIN_SPIN_INTERVAL", "1.0"))

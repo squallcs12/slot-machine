@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from game.models import Wallet
@@ -14,6 +15,12 @@ STARTING_BALANCE = 1_000_000
 @pytest.fixture(autouse=True)
 def _enable_db(db) -> None:
     """Every test talks to the database through the API."""
+
+
+@pytest.fixture(autouse=True)
+def _clear_throttle_history() -> None:
+    """DRF keeps throttle history in the cache, which outlives each test's database."""
+    cache.clear()
 
 
 @pytest.fixture

@@ -335,6 +335,22 @@ describe("Home screen", () => {
     expect(getToken()).toBeNull();
   });
 
+  it("shows the rate-limit message and keeps the player logged in", async () => {
+    await renderSignedIn();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: "Request was throttled. Expected available in 1 second." }, 429),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Request was throttled. Expected available in 1 second.",
+    );
+    expect(screen.getByLabelText("Balance")).toHaveTextContent("Balance: 10.00");
+    expect(screen.getByRole("button", { name: "Spin" })).toBeEnabled();
+    expect(getToken()).toBe("tok");
+  });
+
   it("shows the backend's message when the balance is too low", async () => {
     await renderSignedIn();
     fetchMock.mockResolvedValueOnce(jsonResponse({ bet: ["Insufficient balance."] }, 400));

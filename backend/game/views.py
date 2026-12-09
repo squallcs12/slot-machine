@@ -10,6 +10,7 @@ from game.engine import evaluate
 from game.models import Wallet
 from game.serializers import LoginSerializer, SpinRequestSerializer
 from game.sessions import SessionLimitError, open_session
+from game.throttles import SpinRateThrottle
 
 
 def player_payload(user) -> dict:
@@ -35,6 +36,10 @@ class GameView(APIView):
                     "min": config.MIN_BET,
                     "max": config.MAX_BET,
                     "step": config.BET_STEP,
+                },
+                "spin_limit": {
+                    "min_interval": config.MIN_SPIN_INTERVAL,
+                    "per_minute": round(60 * config.MAX_SESSIONS_PER_PLAYER / config.MIN_SPIN_INTERVAL, 2),
                 },
             }
         )
@@ -70,6 +75,8 @@ class MeView(APIView):
 
 class SpinView(APIView):
     """Debit the bet, produce one spin and credit its win. Amounts are integer minor units."""
+
+    throttle_classes = (SpinRateThrottle,)
 
     def post(self, request: Request) -> Response:
         serializer = SpinRequestSerializer(data=request.data)

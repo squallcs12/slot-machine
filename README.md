@@ -45,7 +45,7 @@ Send `Authorization: Token <token>` on everything except `GET /api/game/` and lo
 | `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials, `409` / `503` at a session limit |
 | `POST /api/auth/logout/` | `204`, invalidates the token |
 | `GET /api/me/` | `{username, balance}`; `401` once the session has been idle too long |
-| `POST /api/spin/` | below; `401` without a valid token |
+| `POST /api/spin/` | below; `401` without a valid token, `429` if spinning faster than `MIN_SPIN_INTERVAL` |
 
 `POST /api/spin/` with `{"bet": 100}` debits the bet, credits the win and returns:
 
@@ -82,6 +82,7 @@ game data lives in `backend/game/config.py`.
 | RNG | `secrets` (OS CSPRNG), isolated in `game/rng.py` so a certified RNG can replace it. |
 | Auth (not in the spec) | Bearer token per login (`GameSession`). Players are created by staff in the admin; there is no self-signup. Logout deletes the session. |
 | Concurrent sessions (not in the spec) | Three limits in `config.py`, each overridable by an environment variable of the same name: `MAX_SESSIONS_PER_PLAYER` (default 1), `MAX_ACTIVE_SESSIONS` across all players (default 100) and `SESSION_IDLE_TIMEOUT` in seconds (default 1800). A session is active until logout or until it has been idle for the timeout. At a limit a **new login is refused** (`409` per player, `503` system-wide); older sessions are never kicked. Staff can delete a stuck session under **Game → Game sessions**. |
+| Spin rate limit (not in the spec) | `MIN_SPIN_INTERVAL` in `config.py` (env var of the same name, default 1.0 s) is the minimum time between two spins in one session. A DRF throttle (`game/throttles.py`) calculates the per-player rate from it and `MAX_SESSIONS_PER_PLAYER`: that many spins per interval, i.e. `60 × MAX_SESSIONS_PER_PLAYER / MIN_SPIN_INTERVAL` per minute (60 with the defaults), with no minute-long bursts. It is published as `spin_limit` in `GET /api/game/`. A spin over the limit gets `429` with a `Retry-After` header; throttled requests don't extend the wait. The limit is per player, not per session, so a player's sessions share it. Throttle history lives in Django's cache (per-process locmem by default); with several workers, point `CACHES` at a shared backend. Invalid bets also count, since DRF throttles before validation. |
 | Wallet money | One `Wallet` per user in PostgreSQL, integer minor units, starts at `0`. Staff top up by editing the balance in the admin. |
 | Debit and credit | Each spin runs in one transaction on a row-locked wallet: debit the bet, credit the win. A bet above the balance is rejected before any spin happens, so concurrent spins cannot overspend. |
 
