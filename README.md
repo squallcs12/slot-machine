@@ -12,7 +12,8 @@ calculates the win, plus a minimal screen to drive it.
 docker compose up --build
 ```
 
-- Screen: http://localhost:3000
+- Screen: http://localhost:3000 (the **Help** button explains how to win and shows every payline)
+- Spin history: http://localhost:3000/history (log in first; pick a past spin to see it on the reels again)
 - API: http://localhost:8000/api/game/ and `POST http://localhost:8000/api/spin/` (login required)
 - Admin: http://localhost:8000/admin/
 

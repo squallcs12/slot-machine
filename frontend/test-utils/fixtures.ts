@@ -113,3 +113,6 @@ export const paylines: number[][] = [
   [2, 2, 0, 2, 2],
   [0, 2, 0, 2, 0],
 ];
+
+/** The parts of GET /api/game the screen reads. */
+export const gameInfo = { paylines, scatter_pays: { "3": 2, "4": 10, "5": 50 } };

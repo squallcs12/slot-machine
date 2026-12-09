@@ -2,15 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchHistory, formatAmount, type HistoryItem, type SpinOutcome } from "@/lib/api";
+import {
+  ApiError,
+  fetchHistory,
+  formatAmount,
+  type HistoryItem,
+  type SpinOutcome,
+} from "@/lib/api";
 
 export default function SpinHistory({
-  refreshKey,
   selectedId,
   onSelect,
 }: {
-  /** Changes after every spin, which reloads the first page. */
-  refreshKey: number;
   selectedId: number | null;
   onSelect: (id: number, outcome: SpinOutcome) => void;
 }) {
@@ -24,13 +27,17 @@ export default function SpinHistory({
     fetchHistory(1)
       .then((first) => {
         setItems(first.results);
-        setPage(1);
         setHasMore(first.next !== null);
-        setError(null);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) =>
+        setError(
+          err instanceof ApiError && err.status === 401
+            ? "Log in to see your history."
+            : err.message,
+        ),
+      )
       .finally(() => setLoaded(true));
-  }, [refreshKey]);
+  }, []);
 
   async function loadMore() {
     try {

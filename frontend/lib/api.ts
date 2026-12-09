@@ -95,6 +95,14 @@ export async function login(username: string, password: string): Promise<Player>
   return player;
 }
 
+/** The parts of GET /api/game the screen uses. Each payline is the row (0 = top) on reels 1..5. */
+export interface GameInfo {
+  paylines: number[][];
+  scatter_pays: Record<string, number>;
+}
+
+export const fetchGame = () => request<GameInfo>("/api/game", "Could not load the game");
+
 export const fetchHistory = (page: number) =>
   request<HistoryPage>(`/api/history?page=${page}`, "Could not load your history");
 
@@ -107,10 +115,6 @@ export async function logout(): Promise<void> {
     clearToken();
   }
 }
-
-/** Each payline is the row index (0 = top) on reels 1..5. */
-export const fetchPaylines = async (): Promise<number[][]> =>
-  (await request<{ paylines: number[][] }>("/api/game", "Could not load paylines")).paylines;
 
 export function formatAmount(minorUnits: number): string {
   return (minorUnits / 100).toFixed(2);
