@@ -42,9 +42,9 @@ Send `Authorization: Token <token>` on everything except `GET /api/game/` and lo
 
 | Endpoint | |
 | --- | --- |
-| `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials |
+| `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials, `409` / `503` at a session limit |
 | `POST /api/auth/logout/` | `204`, invalidates the token |
-| `GET /api/me/` | `{username, balance}` |
+| `GET /api/me/` | `{username, balance}`; `401` once the session has been idle too long |
 | `POST /api/spin/` | below; `401` without a valid token |
 
 `POST /api/spin/` with `{"bet": 100}` debits the bet, credits the win and returns:
@@ -79,14 +79,15 @@ game data lives in `backend/game/config.py`.
 | SCATTER on a line | Breaks the line (WILD doesn't substitute for it). Scatters pay on the total bet, in addition to line wins. |
 | Money representation | Integer minor units, no floats. Total bet must be a multiple of 20 (one unit per line). Range 20–10 000. |
 | RNG | `secrets` (OS CSPRNG), isolated in `game/rng.py` so a certified RNG can replace it. |
-| Auth and wallet (not in the spec) | Token auth (DRF `authtoken`), one token per player reused across logins, deleted on logout. Players are created by staff in the admin; there is no self-signup. |
+| Auth (not in the spec) | Bearer token per login (`GameSession`). Players are created by staff in the admin; there is no self-signup. Logout deletes the session. |
+| Concurrent sessions (not in the spec) | Three limits in `config.py`, each overridable by an environment variable of the same name: `MAX_SESSIONS_PER_PLAYER` (default 1), `MAX_ACTIVE_SESSIONS` across all players (default 100) and `SESSION_IDLE_TIMEOUT` in seconds (default 1800). A session is active until logout or until it has been idle for the timeout. At a limit a **new login is refused** (`409` per player, `503` system-wide); older sessions are never kicked. Staff can delete a stuck session under **Game → Game sessions**. |
 | Wallet money | One `Wallet` per user in PostgreSQL, integer minor units, starts at `0`. Staff top up by editing the balance in the admin. |
 | Debit and credit | Each spin runs in one transaction on a row-locked wallet: debit the bet, credit the win. A bet above the balance is rejected before any spin happens, so concurrent spins cannot overspend. |
 
 **Out of scope, on purpose.** In production I'd add:
 - a round ID and an idempotency key, so a retried request can't pay twice;
 - an audit log of stops, results and every wallet movement;
-- self-signup, password reset and token expiry (tokens never expire here);
+- self-signup and password reset;
 - an RTP / volatility simulation, to check the math against the target before go-live.
 
 ## Quality gates

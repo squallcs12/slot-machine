@@ -1,6 +1,5 @@
 from django.contrib.auth import authenticate
 from django.db import transaction
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -10,6 +9,7 @@ from game import config, rng
 from game.engine import evaluate
 from game.models import Wallet
 from game.serializers import LoginSerializer, SpinRequestSerializer
+from game.sessions import SessionLimitError, open_session
 
 
 def player_payload(user) -> dict:
@@ -50,8 +50,11 @@ class LoginView(APIView):
         user = authenticate(request, **serializer.validated_data)
         if user is None:
             return Response({"detail": "Invalid username or password."}, status=400)
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, **player_payload(user)})
+        try:
+            session = open_session(user)
+        except SessionLimitError as limit:
+            return Response({"detail": limit.message}, status=limit.status)
+        return Response({"token": session.key, **player_payload(user)})
 
 
 class LogoutView(APIView):

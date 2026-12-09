@@ -5,6 +5,8 @@ to make where it was silent (marked ASSUMPTION). Changing the game means
 changing this file only.
 """
 
+import os
+
 SEVEN = "SEVEN"
 BELL = "BELL"
 CHERRY = "CHERRY"
@@ -74,3 +76,11 @@ PAYLINES: tuple[tuple[int, ...], ...] = (
 BET_STEP = len(PAYLINES)
 MIN_BET = BET_STEP  # 0.20
 MAX_BET = 10_000  # 100.00
+
+# ASSUMPTION: the spec does not mention concurrency, so these limits are ours.
+# Each can be overridden with an environment variable of the same name.
+# A session is active until the player logs out or is idle for SESSION_IDLE_TIMEOUT.
+# At a limit, a new login is refused (never an older session logged out).
+MAX_SESSIONS_PER_PLAYER = int(os.environ.get("MAX_SESSIONS_PER_PLAYER", "1"))
+MAX_ACTIVE_SESSIONS = int(os.environ.get("MAX_ACTIVE_SESSIONS", "100"))
+SESSION_IDLE_TIMEOUT = int(os.environ.get("SESSION_IDLE_TIMEOUT", "1800"))  # seconds

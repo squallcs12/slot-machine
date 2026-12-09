@@ -37,12 +37,6 @@ def test_token_authenticates_me(make_player, anonymous: APIClient) -> None:
     assert response.json() == {"username": "alice", "balance": 700}
 
 
-def test_login_twice_reuses_the_token(make_player, anonymous: APIClient) -> None:
-    make_player()
-
-    assert login(anonymous).json()["token"] == login(anonymous).json()["token"]
-
-
 def test_wrong_password_is_rejected(make_player, anonymous: APIClient) -> None:
     make_player()
 
