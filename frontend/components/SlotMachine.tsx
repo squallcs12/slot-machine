@@ -65,6 +65,22 @@ export default function SlotMachine() {
             })}
           </div>
         ))}
+        {result && result.line_wins.length > 0 && (
+          <svg
+            className="paylines"
+            viewBox={`0 0 ${REELS} ${ROWS}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {result.line_wins.map((win) => (
+              <polyline
+                key={win.line}
+                data-testid={`payline-${win.line}`}
+                points={win.positions.map(([row, reel]) => `${reel + 0.5},${row + 0.5}`).join(" ")}
+              />
+            ))}
+          </svg>
+        )}
       </div>
 
       <div className="controls">

@@ -5,6 +5,7 @@
   --ink: #2b2b2b;
   --gold: #f2b134;
   --win: #ffde59;
+  --line: #d62828;
 }
 
 * {
@@ -39,21 +40,40 @@ body {
   background: var(--panel);
   border: 4px solid var(--gold);
   border-radius: 12px;
-  padding: 0.75rem;
+  padding: 0.5rem;
   display: grid;
-  gap: 0.5rem;
+  position: relative;
 }
 
 .row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 0.5rem;
+}
+
+/* Margins (not grid gaps) keep every cell centre at an exact fraction of the
+   window, which the payline overlay relies on. */
+.paylines {
+  position: absolute;
+  inset: 0.5rem;
+  width: calc(100% - 1rem);
+  height: calc(100% - 1rem);
+  pointer-events: none;
+}
+
+.paylines polyline {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .cell {
   background: var(--cell);
   color: var(--ink);
   border-radius: 8px;
+  margin: 0.25rem;
   padding: 1.25rem 0.25rem;
   font-weight: 700;
   font-size: 0.9rem;

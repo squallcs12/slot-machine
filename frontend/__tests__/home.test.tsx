@@ -60,6 +60,8 @@ describe("Home screen", () => {
     expect(within(result).getByText("Line 5: 3 × A pays 0.10")).toBeInTheDocument();
     // Cells are numbered row * 5 + reel: (2,0)=10, (1,1)=6, (0,2)=2.
     expect(highlightedCells()).toEqual(["2", "6", "10"]);
+    // Cell centres as reel+0.5,row+0.5: line 5 runs bottom-left up to top-middle.
+    expect(screen.getByTestId("payline-5")).toHaveAttribute("points", "0.5,2.5 1.5,1.5 2.5,0.5");
   });
 
   it("highlights paying scatters and lists the scatter win", async () => {
@@ -73,6 +75,10 @@ describe("Home screen", () => {
     expect(within(result).getByText("Line 15: 4 × A pays 0.40")).toBeInTheDocument();
     expect(within(result).getByText("3 × SCATTER pays 2.00")).toBeInTheDocument();
     expect(highlightedCells()).toEqual(["0", "1", "2", "6", "8", "10", "12"]);
+    expect(screen.getByTestId("payline-15")).toHaveAttribute(
+      "points",
+      "0.5,2.5 1.5,1.5 2.5,2.5 3.5,1.5",
+    );
   });
 
   it("shows 'No win' and does not highlight non-paying scatters", async () => {
@@ -84,6 +90,7 @@ describe("Home screen", () => {
     expect(screen.getByText("No win")).toBeInTheDocument();
     expect(screen.queryByText(/SCATTER pays/)).not.toBeInTheDocument();
     expect(highlightedCells()).toEqual([]);
+    expect(screen.queryByTestId(/^payline-/)).not.toBeInTheDocument();
   });
 
   it("changes the bet within the allowed levels and sends it with the spin", async () => {
