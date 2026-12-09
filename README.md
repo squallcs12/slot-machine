@@ -74,6 +74,7 @@ game data lives in `backend/game/config.py`.
 | --- | --- |
 | "20 paylines" but none defined | A common 20-line layout, listed in `config.py`. **Needs product confirmation**; it changes RTP. |
 | Which strip index is shown | `stop` = index shown in the top row, strips wrap. This reproduces the spec's illustration exactly (all stops `0`). |
+| Where a winning run starts | The spec says "consecutive matching symbols on a payline, counted left to right" but not that the run must start at reel 1. I read it as **anchored at reel 1**, the usual slot convention: `BELL K WILD K J` pays nothing. Paying a run anywhere on the line would raise the RTP. |
 | WILD-only line (WILD has no paytable entry) | Each paying symbol is tried with WILD substituting; the **highest-paying interpretation** wins. A line of 5 WILDs pays as 5 × SEVEN. |
 | More than one win on a line | Only the highest win per line is paid. Line wins and scatter wins are added together. |
 | SCATTER on a line | Breaks the line (WILD doesn't substitute for it). Scatters pay on the total bet, in addition to line wins. |
