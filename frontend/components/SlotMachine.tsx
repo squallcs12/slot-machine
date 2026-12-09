@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { formatAmount, spin, type SpinResult } from "@/lib/api";
+import { fetchPaylines, formatAmount, spin, type SpinResult } from "@/lib/api";
 
 // Total bet levels in minor units. Each is a multiple of the 20 paylines.
 const BET_LEVELS = [20, 40, 100, 200, 500, 1000];
 const DEFAULT_LEVEL = 2;
 const REELS = 5;
 const ROWS = 3;
+
+/** SVG points (viewBox 0 0 REELS ROWS) through the centres of [row, reel] cells. */
+function pathPoints(cells: [row: number, reel: number][]): string {
+  return cells.map(([row, reel]) => `${reel + 0.5},${row + 0.5}`).join(" ");
+}
 
 function winningCells(result: SpinResult | null): Set<string> {
   const cells = new Set<string>();
@@ -27,6 +32,11 @@ export default function SlotMachine() {
   const [result, setResult] = useState<SpinResult | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paylines, setPaylines] = useState<number[][]>([]);
+
+  useEffect(() => {
+    fetchPaylines().then(setPaylines, (err: Error) => setError(err.message));
+  }, []);
 
   const bet = BET_LEVELS[level];
   const highlighted = winningCells(result);
@@ -76,7 +86,7 @@ export default function SlotMachine() {
               <polyline
                 key={win.line}
                 data-testid={`payline-${win.line}`}
-                points={win.positions.map(([row, reel]) => `${reel + 0.5},${row + 0.5}`).join(" ")}
+                points={pathPoints(win.positions)}
               />
             ))}
           </svg>
@@ -105,6 +115,30 @@ export default function SlotMachine() {
       </div>
 
       {error && <p role="alert">{error}</p>}
+
+      <ol aria-label="Paylines" className="paylines-list">
+        {paylines.map((rows, index) => (
+          <li key={index} aria-label={`Payline ${index + 1}`}>
+            <svg viewBox={`0 0 ${REELS} ${ROWS}`} aria-hidden="true">
+              {Array.from({ length: REELS * ROWS }, (_, cell) => (
+                <rect
+                  key={cell}
+                  x={(cell % REELS) + 0.08}
+                  y={Math.floor(cell / REELS) + 0.08}
+                  width="0.84"
+                  height="0.84"
+                  rx="0.12"
+                />
+              ))}
+              <polyline
+                data-testid={`payline-info-${index + 1}`}
+                points={pathPoints(rows.map((row, reel) => [row, reel]))}
+              />
+            </svg>
+            <span>{index + 1}</span>
+          </li>
+        ))}
+      </ol>
 
       {result && (
         <div aria-label="Result" className="result">

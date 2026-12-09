@@ -32,6 +32,13 @@ export async function spin(bet: number): Promise<SpinResult> {
   return body as SpinResult;
 }
 
+/** Each payline is the row index (0 = top) on reels 1..5. */
+export async function fetchPaylines(): Promise<number[][]> {
+  const response = await fetch("/api/game");
+  if (!response.ok) throw new Error(`Could not load paylines (HTTP ${response.status})`);
+  return (await response.json()).paylines;
+}
+
 export function formatAmount(minorUnits: number): string {
   return (minorUnits / 100).toFixed(2);
 }

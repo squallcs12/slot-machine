@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event";
 
 import Home from "@/app/page";
 
-import { illustrationSpin, losingSpin, scatterSpin } from "@/test-utils/fixtures";
+import { illustrationSpin, losingSpin, paylines, scatterSpin } from "@/test-utils/fixtures";
 
+// fetchMock answers POST /api/spin; gameMock answers GET /api/game (paylines).
 const fetchMock = jest.fn();
+const gameMock = jest.fn();
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -29,7 +31,9 @@ function highlightedCells(): string[] {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  global.fetch = fetchMock;
+  gameMock.mockReset().mockResolvedValue(jsonResponse({ paylines }));
+  global.fetch = ((url: string, init?: RequestInit) =>
+    url === "/api/game" ? gameMock() : fetchMock(url, init)) as typeof fetch;
 });
 
 describe("Home screen", () => {
@@ -41,6 +45,33 @@ describe("Home screen", () => {
     expect(screen.getByLabelText("Bet")).toHaveTextContent("Bet: 1.00");
     expect(screen.queryByLabelText("Result")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows every payline before the first spin", async () => {
+    render(<Home />);
+
+    const list = await screen.findByRole("list", { name: "Paylines" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(20);
+    expect(screen.getByTestId("payline-info-1")).toHaveAttribute(
+      "points",
+      "0.5,1.5 1.5,1.5 2.5,1.5 3.5,1.5 4.5,1.5",
+    );
+    expect(screen.getByTestId("payline-info-4")).toHaveAttribute(
+      "points",
+      "0.5,0.5 1.5,1.5 2.5,2.5 3.5,1.5 4.5,0.5",
+    );
+    expect(screen.getByRole("listitem", { name: "Payline 20" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Result")).not.toBeInTheDocument();
+  });
+
+  it("shows an error when the paylines cannot be loaded", async () => {
+    gameMock.mockResolvedValue(jsonResponse({}, 500));
+    render(<Home />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load paylines (HTTP 500)",
+    );
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
 
   it("spins, posts the bet and shows the window, line wins and highlights", async () => {
@@ -90,7 +121,7 @@ describe("Home screen", () => {
     expect(screen.getByText("No win")).toBeInTheDocument();
     expect(screen.queryByText(/SCATTER pays/)).not.toBeInTheDocument();
     expect(highlightedCells()).toEqual([]);
-    expect(screen.queryByTestId(/^payline-/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^payline-\d+$/)).not.toBeInTheDocument();
   });
 
   it("changes the bet within the allowed levels and sends it with the spin", async () => {
