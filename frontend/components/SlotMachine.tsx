@@ -2,7 +2,19 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchPaylines, formatAmount, spin, type SpinResult } from "@/lib/api";
+import LoginForm from "@/components/LoginForm";
+import {
+  ApiError,
+  clearToken,
+  fetchMe,
+  fetchPaylines,
+  formatAmount,
+  getToken,
+  login,
+  logout,
+  spin,
+  type SpinResult,
+} from "@/lib/api";
 
 // Total bet levels in minor units. Each is a multiple of the 20 paylines.
 const BET_LEVELS = [20, 40, 100, 200, 500, 1000];
@@ -33,21 +45,59 @@ export default function SlotMachine() {
   const [spinning, setSpinning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paylines, setPaylines] = useState<number[][]>([]);
+  const [username, setUsername] = useState<string | null>(null);
+  const [balance, setBalance] = useState(0);
+  const [checking, setChecking] = useState(true);
 
   useEffect(() => {
     fetchPaylines().then(setPaylines, (err: Error) => setError(err.message));
   }, []);
 
+  // Restore the session from the stored token, if there is one.
+  useEffect(() => {
+    const restore = getToken()
+      ? fetchMe()
+          .then((player) => {
+            setUsername(player.username);
+            setBalance(player.balance);
+          })
+          .catch(clearToken)
+      : Promise.resolve();
+    restore.finally(() => setChecking(false));
+  }, []);
+
   const bet = BET_LEVELS[level];
   const highlighted = winningCells(result);
+
+  async function handleLogin(name: string, password: string) {
+    const player = await login(name, password);
+    setError(null);
+    setUsername(player.username);
+    setBalance(player.balance);
+  }
+
+  async function handleLogout() {
+    await logout().catch(() => undefined);
+    setUsername(null);
+    setResult(null);
+  }
 
   async function handleSpin() {
     setSpinning(true);
     setError(null);
     try {
-      setResult(await spin(bet));
+      const next = await spin(bet);
+      setResult(next);
+      setBalance(next.balance);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Spin failed");
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+        setUsername(null);
+        setResult(null);
+        setError("Your session has expired. Please log in again.");
+      } else {
+        setError(err instanceof Error ? err.message : "Spin failed");
+      }
     } finally {
       setSpinning(false);
     }
@@ -93,26 +143,40 @@ export default function SlotMachine() {
         )}
       </div>
 
-      <div className="controls">
-        <button
-          type="button"
-          onClick={() => setLevel(level - 1)}
-          disabled={spinning || level === 0}
-        >
-          Bet down
-        </button>
-        <output aria-label="Bet">Bet: {formatAmount(bet)}</output>
-        <button
-          type="button"
-          onClick={() => setLevel(level + 1)}
-          disabled={spinning || level === BET_LEVELS.length - 1}
-        >
-          Bet up
-        </button>
-        <button type="button" className="spin" onClick={handleSpin} disabled={spinning}>
-          {spinning ? "Spinning…" : "Spin"}
-        </button>
-      </div>
+      {checking && <p>Loading…</p>}
+      {!checking && username === null && <LoginForm onLogin={handleLogin} />}
+      {!checking && username !== null && (
+        <>
+          <div className="account">
+            <span>Player: {username}</span>
+            <output aria-label="Balance">Balance: {formatAmount(balance)}</output>
+            <button type="button" onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
+
+          <div className="controls">
+            <button
+              type="button"
+              onClick={() => setLevel(level - 1)}
+              disabled={spinning || level === 0}
+            >
+              Bet down
+            </button>
+            <output aria-label="Bet">Bet: {formatAmount(bet)}</output>
+            <button
+              type="button"
+              onClick={() => setLevel(level + 1)}
+              disabled={spinning || level === BET_LEVELS.length - 1}
+            >
+              Bet up
+            </button>
+            <button type="button" className="spin" onClick={handleSpin} disabled={spinning}>
+              {spinning ? "Spinning…" : "Spin"}
+            </button>
+          </div>
+        </>
+      )}
 
       {error && <p role="alert">{error}</p>}
 

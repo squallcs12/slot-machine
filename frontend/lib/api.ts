@@ -16,28 +16,82 @@ export interface SpinResult {
   line_wins: LineWin[];
   scatter: { count: number; payout: number; positions: Position[] };
   total_win: number;
+  /** Wallet balance after this spin's debit and credit. */
+  balance: number;
 }
 
-/** Amounts are integer minor units (cents), as returned by the backend. */
-export async function spin(bet: number): Promise<SpinResult> {
-  const response = await fetch("/api/spin", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ bet }),
+const TOKEN_KEY = "sunrise-sevens-token";
+
+export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token: string): void => localStorage.setItem(TOKEN_KEY, token);
+export const clearToken = (): void => localStorage.removeItem(TOKEN_KEY);
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export interface Player {
+  username: string;
+  /** Integer minor units (cents). */
+  balance: number;
+}
+
+async function request<T>(
+  path: string,
+  fallback: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const token = getToken();
+  const response = await fetch(path, {
+    method: init.method ?? "GET",
+    headers: {
+      ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Token ${token}` } : {}),
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(body?.bet?.[0] ?? `Spin failed (HTTP ${response.status})`);
+    throw new ApiError(
+      body?.bet?.[0] ?? body?.detail ?? `${fallback} (HTTP ${response.status})`,
+      response.status,
+    );
   }
-  return body as SpinResult;
+  return body as T;
+}
+
+/** Amounts are integer minor units (cents), as returned by the backend. */
+export const spin = (bet: number) =>
+  request<SpinResult>("/api/spin", "Spin failed", { method: "POST", body: { bet } });
+
+export async function login(username: string, password: string): Promise<Player> {
+  const { token, ...player } = await request<Player & { token: string }>(
+    "/api/auth/login",
+    "Login failed",
+    { method: "POST", body: { username, password } },
+  );
+  setToken(token);
+  return player;
+}
+
+export const fetchMe = () => request<Player>("/api/me", "Could not load your account");
+
+export async function logout(): Promise<void> {
+  try {
+    await request("/api/auth/logout", "Logout failed", { method: "POST" });
+  } finally {
+    clearToken();
+  }
 }
 
 /** Each payline is the row index (0 = top) on reels 1..5. */
-export async function fetchPaylines(): Promise<number[][]> {
-  const response = await fetch("/api/game");
-  if (!response.ok) throw new Error(`Could not load paylines (HTTP ${response.status})`);
-  return (await response.json()).paylines;
-}
+export const fetchPaylines = async (): Promise<number[][]> =>
+  (await request<{ paylines: number[][] }>("/api/game", "Could not load paylines")).paylines;
 
 export function formatAmount(minorUnits: number): string {
   return (minorUnits / 100).toFixed(2);

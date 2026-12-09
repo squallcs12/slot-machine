@@ -1,14 +1,25 @@
+from django.contrib.auth import authenticate
+from django.db import transaction
+from rest_framework.authtoken.models import Token
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from game import config, rng
 from game.engine import evaluate
-from game.serializers import SpinRequestSerializer
+from game.models import Wallet
+from game.serializers import LoginSerializer, SpinRequestSerializer
+
+
+def player_payload(user) -> dict:
+    return {"username": user.username, "balance": user.wallet.balance}
 
 
 class GameView(APIView):
     """Static game definition, so clients never hard-code it."""
+
+    permission_classes = (AllowAny,)
 
     def get(self, request: Request) -> Response:
         return Response(
@@ -29,11 +40,46 @@ class GameView(APIView):
         )
 
 
+class LoginView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def post(self, request: Request) -> Response:
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = authenticate(request, **serializer.validated_data)
+        if user is None:
+            return Response({"detail": "Invalid username or password."}, status=400)
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response({"token": token.key, **player_payload(user)})
+
+
+class LogoutView(APIView):
+    def post(self, request: Request) -> Response:
+        request.auth.delete()
+        return Response(status=204)
+
+
+class MeView(APIView):
+    def get(self, request: Request) -> Response:
+        return Response(player_payload(request.user))
+
+
 class SpinView(APIView):
-    """Produce one spin and its win. Amounts are integer minor units."""
+    """Debit the bet, produce one spin and credit its win. Amounts are integer minor units."""
 
     def post(self, request: Request) -> Response:
         serializer = SpinRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        result = evaluate(rng.random_stops(), serializer.validated_data["bet"])
-        return Response(result.to_dict())
+        bet = serializer.validated_data["bet"]
+
+        with transaction.atomic():
+            # Lock the wallet row so concurrent spins cannot overspend.
+            wallet = Wallet.objects.select_for_update().get(user=request.user)
+            if wallet.balance < bet:
+                return Response({"bet": ["Insufficient balance."]}, status=400)
+            result = evaluate(rng.random_stops(), bet)
+            wallet.balance += result.total_win - bet
+            wallet.save(update_fields=["balance"])
+
+        return Response({**result.to_dict(), "balance": wallet.balance})

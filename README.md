@@ -3,7 +3,7 @@
 A small service that produces a spin for the *Sunrise Sevens* slot game and
 calculates the win, plus a minimal screen to drive it.
 
-- **backend/**: Django + Django REST Framework. Owns the game rules, RNG and evaluation.
+- **backend/**: Django + Django REST Framework + PostgreSQL. Owns the game rules, RNG, evaluation, player logins and wallets.
 - **frontend/**: Next.js (App Router). Calls the backend through a Next.js rewrite (`/api/*`), so there is no CORS setup.
 
 ## Run it
@@ -13,18 +13,24 @@ docker compose up --build
 ```
 
 - Screen: http://localhost:3000
-- API: http://localhost:8000/api/game/ and `POST http://localhost:8000/api/spin/`
+- API: http://localhost:8000/api/game/ and `POST http://localhost:8000/api/spin/` (login required)
+- Admin: http://localhost:8000/admin/
 
-Without Docker:
+Players must log in to spin, and need balance to bet. Create a staff user, then create
+players and top them up in the admin:
 
 ```bash
-# backend
-cd backend && python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python manage.py runserver
+docker compose exec backend python manage.py createsuperuser
+```
 
-# frontend (second terminal)
-cd frontend && npm ci && npm run dev
+In the admin, **Users → Add user** creates a player (and an empty wallet). Open
+**Game → Wallets** and edit the **Balance** column to top up. Balance is in minor units:
+`1000` = 10.00.
+
+Run the backend tests (they need the `db` service):
+
+```bash
+docker compose run --rm backend pytest
 ```
 
 ## API
@@ -32,7 +38,16 @@ cd frontend && npm ci && npm run dev
 All amounts are **integer minor units** (cents). `bet` is the **total bet**;
 the line bet is `bet / 20`.
 
-`POST /api/spin/` with `{"bet": 100}` returns:
+Send `Authorization: Token <token>` on everything except `GET /api/game/` and login.
+
+| Endpoint | |
+| --- | --- |
+| `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials |
+| `POST /api/auth/logout/` | `204`, invalidates the token |
+| `GET /api/me/` | `{username, balance}` |
+| `POST /api/spin/` | below; `401` without a valid token |
+
+`POST /api/spin/` with `{"bet": 100}` debits the bet, credits the win and returns:
 
 ```json
 {
@@ -42,12 +57,13 @@ the line bet is `bet / 20`.
   "window": [["SEVEN","BELL","A","K","Q"], ["BELL","A","K","J","A"], ["A","CHERRY","Q","A","J"]],
   "line_wins": [{"line": 5, "symbol": "A", "count": 3, "payout": 10, "positions": [[2,0],[1,1],[0,2]]}],
   "scatter": {"count": 0, "payout": 0, "positions": []},
-  "total_win": 10
+  "total_win": 10,
+  "balance": 910
 }
 ```
 
-`window[row][reel]`, `positions` are `[row, reel]`. Invalid bets return `400`
-with `{"bet": ["..."]}`. `GET /api/game/` returns the paytable, paylines and bet limits.
+`window[row][reel]`, `positions` are `[row, reel]`. Invalid bets, and bets above the
+balance (`"Insufficient balance."`), return `400` with `{"bet": ["..."]}`. `GET /api/game/` returns the paytable, paylines and bet limits.
 
 ## Decisions and assumptions
 
@@ -63,20 +79,21 @@ game data lives in `backend/game/config.py`.
 | SCATTER on a line | Breaks the line (WILD doesn't substitute for it). Scatters pay on the total bet, in addition to line wins. |
 | Money representation | Integer minor units, no floats. Total bet must be a multiple of 20 (one unit per line). Range 20–10 000. |
 | RNG | `secrets` (OS CSPRNG), isolated in `game/rng.py` so a certified RNG can replace it. |
+| Auth and wallet (not in the spec) | Token auth (DRF `authtoken`), one token per player reused across logins, deleted on logout. Players are created by staff in the admin; there is no self-signup. |
+| Wallet money | One `Wallet` per user in PostgreSQL, integer minor units, starts at `0`. Staff top up by editing the balance in the admin. |
+| Debit and credit | Each spin runs in one transaction on a row-locked wallet: debit the bet, credit the win. A bet above the balance is rejected before any spin happens, so concurrent spins cannot overspend. |
 
-**Out of scope, on purpose:** balance, debit/credit, and persistence. The spec
-says a game server owns the wallet, so this service is stateless. In
-production I'd add:
+**Out of scope, on purpose.** In production I'd add:
 - a round ID and an idempotency key, so a retried request can't pay twice;
-- an audit log of stops and results;
-- authentication between the game server and this service;
+- an audit log of stops, results and every wallet movement;
+- self-signup, password reset and token expiry (tokens never expire here);
 - an RTP / volatility simulation, to check the math against the target before go-live.
 
 ## Quality gates
 
 | | Command | Gate |
 | --- | --- | --- |
-| Backend tests | `cd backend && pytest` | 100% statement + **branch** coverage, all through the HTTP API (`APIClient`). RNG is patched to force reel stops, so every expected payout can be checked by hand. |
+| Backend tests | `docker compose run --rm backend pytest` | 100% statement + **branch** coverage, all through the HTTP API (`APIClient`). RNG is patched to force reel stops, so every expected payout can be checked by hand. |
 | Frontend tests | `cd frontend && npm run test:coverage` | 100% statements / branches / functions / lines, all from **screen tests** (React Testing Library rendering the page, `fetch` mocked). |
 | Lint / format | `pre-commit run --all-files` | ruff (check + format), eslint, prettier, tsc |
 

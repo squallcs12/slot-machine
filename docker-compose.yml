@@ -1,12 +1,30 @@
-# Local development: two images, source mounted for hot reload.
+# Local development: Postgres plus two images, source mounted for hot reload.
 #   docker compose up --build
 # Frontend: http://localhost:3000   Backend API: http://localhost:8000/api/
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: slot
+      POSTGRES_USER: slot
+      POSTGRES_PASSWORD: slot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slot -d slot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   backend:
     build: ./backend
     ports:
       - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
+      POSTGRES_HOST: db
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,backend"
     volumes:
@@ -32,3 +50,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+volumes:
+  pgdata:

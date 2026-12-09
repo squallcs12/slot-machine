@@ -27,6 +27,7 @@ export const illustrationSpin: SpinResult = {
   ],
   scatter: EMPTY_SCATTER,
   total_win: 10,
+  balance: 910,
 };
 
 /** Three scatters plus a line win (stops [12, 13, 13, 1, 1]). */
@@ -63,6 +64,7 @@ export const scatterSpin: SpinResult = {
     ],
   },
   total_win: 240,
+  balance: 1140,
 };
 
 /** Two scatters (no scatter pay) and no line wins. */
@@ -85,6 +87,7 @@ export const losingSpin: SpinResult = {
     ],
   },
   total_win: 0,
+  balance: 900,
 };
 
 /** The 20 paylines from backend/game/config.py (row per reel, 0 = top). */

@@ -2,12 +2,46 @@ from collections.abc import Callable
 from unittest.mock import patch
 
 import pytest
+from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
+
+from game.models import Wallet
+
+PASSWORD = "s3cret-pass"
+STARTING_BALANCE = 1_000_000
+
+
+@pytest.fixture(autouse=True)
+def _enable_db(db) -> None:
+    """Every test talks to the database through the API."""
 
 
 @pytest.fixture
-def client() -> APIClient:
+def make_player() -> Callable[..., object]:
+    """Create a player (as an admin would) and top the wallet up to `balance`."""
+
+    def _make(username: str = "alice", balance: int = STARTING_BALANCE, **extra):
+        user = get_user_model().objects.create_user(username, password=PASSWORD, **extra)
+        Wallet.objects.filter(user=user).update(balance=balance)
+        return user
+
+    return _make
+
+
+@pytest.fixture
+def anonymous() -> APIClient:
     return APIClient()
+
+
+@pytest.fixture
+def client(make_player, anonymous: APIClient) -> APIClient:
+    """A client logged in through POST /api/auth/login/ as a well-funded player."""
+    make_player()
+    response = anonymous.post("/api/auth/login/", {"username": "alice", "password": PASSWORD}, format="json")
+    assert response.status_code == 200, response.content
+    authed = APIClient()
+    authed.credentials(HTTP_AUTHORIZATION=f"Token {response.json()['token']}")
+    return authed
 
 
 @pytest.fixture
