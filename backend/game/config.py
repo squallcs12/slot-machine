@@ -90,3 +90,9 @@ SESSION_IDLE_TIMEOUT = int(os.environ.get("SESSION_IDLE_TIMEOUT", "1800"))  # se
 # it and MAX_SESSIONS_PER_PLAYER: at most
 # 60 * MAX_SESSIONS_PER_PLAYER / MIN_SPIN_INTERVAL spins per minute. Must be > 0.
 MIN_SPIN_INTERVAL = float(os.environ.get("MIN_SPIN_INTERVAL", "1.0"))
+
+# ASSUMPTION: at most this many people play together from one IP (env MAX_PLAYERS_PER_IP),
+# e.g. an event on one wifi. The spin API's per-IP rate limit is derived from it: each of
+# those players gets the per-player rate, so MAX_PLAYERS_PER_IP * MAX_SESSIONS_PER_PLAYER
+# spins per MIN_SPIN_INTERVAL.
+MAX_PLAYERS_PER_IP = int(os.environ.get("MAX_PLAYERS_PER_IP", "10"))
