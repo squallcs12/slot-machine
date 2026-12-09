@@ -1,4 +1,4 @@
-# Local development: Postgres plus two images, source mounted for hot reload.
+# Local development: Postgres and Redis plus two images, source mounted for hot reload.
 #   docker compose up --build
 # Frontend: http://localhost:3000   Backend API: http://localhost:8000/api/
 services:
@@ -16,6 +16,14 @@ services:
       timeout: 3s
       retries: 20
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   backend:
     build: ./backend
     ports:
@@ -23,8 +31,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       POSTGRES_HOST: db
+      REDIS_URL: redis://redis:6379/0
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,backend"
     volumes:
