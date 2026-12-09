@@ -26,7 +26,6 @@ export default function LoginForm({
 
   return (
     <form className="login" onSubmit={handleSubmit} aria-label="Log in">
-      <p>Log in to play.</p>
       <label>
         Username
         <input
@@ -47,7 +46,7 @@ export default function LoginForm({
         />
       </label>
       <button type="submit" disabled={busy}>
-        Log in
+        Sign in
       </button>
       {error && <p role="alert">{error}</p>}
     </form>

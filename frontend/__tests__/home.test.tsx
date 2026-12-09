@@ -229,11 +229,25 @@ describe("Home screen", () => {
   it("asks a visitor to log in instead of showing the controls", async () => {
     render(<Home />);
 
-    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.getByText("Log in to play.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Log in" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spin" })).not.toBeInTheDocument();
     expect(cells()).toEqual(Array(15).fill("?"));
     expect(await screen.findByRole("list", { name: "Paylines" })).toBeInTheDocument();
     expect(meMock).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes the login form from the top-right button", async () => {
+    render(<Home />);
+    const toggle = await screen.findByRole("button", { name: "Log in" });
+
+    await userEvent.click(toggle);
+    expect(screen.getByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("form", { name: "Log in" })).not.toBeInTheDocument();
   });
 
   it("logs in, stores the token and shows the player's balance", async () => {
@@ -242,9 +256,10 @@ describe("Home screen", () => {
     );
     render(<Home />);
 
-    await userEvent.type(await screen.findByLabelText("Username"), "alice");
+    await userEvent.click(await screen.findByRole("button", { name: "Log in" }));
+    await userEvent.type(screen.getByLabelText("Username"), "alice");
     await userEvent.type(screen.getByLabelText("Password"), "s3cret");
-    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("button", { name: "Spin" })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/login", {
@@ -261,12 +276,13 @@ describe("Home screen", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Invalid username or password." }, 400));
     render(<Home />);
 
-    await userEvent.type(await screen.findByLabelText("Username"), "alice");
+    await userEvent.click(await screen.findByRole("button", { name: "Log in" }));
+    await userEvent.type(screen.getByLabelText("Username"), "alice");
     await userEvent.type(screen.getByLabelText("Password"), "wrong");
-    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid username or password.");
-    expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(getToken()).toBeNull();
   });
 
@@ -275,7 +291,7 @@ describe("Home screen", () => {
     setToken("stale");
     render(<Home />);
 
-    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(getToken()).toBeNull();
   });
 
@@ -287,7 +303,7 @@ describe("Home screen", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
 
-    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenLastCalledWith("/api/auth/logout", {
       method: "POST",
       headers: { Authorization: "Token tok" },
@@ -304,7 +320,7 @@ describe("Home screen", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
 
-    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(getToken()).toBeNull();
   });
 
@@ -314,7 +330,7 @@ describe("Home screen", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Spin" }));
 
-    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Your session has expired");
     expect(getToken()).toBeNull();
   });

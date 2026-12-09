@@ -158,12 +158,44 @@ body {
   stroke-linecap: round;
 }
 
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 2.5rem;
+}
+
+.login-menu {
+  position: relative;
+}
+
+.login-menu > button {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: none;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-menu .login {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 1;
+  margin: 0.4rem 0 0;
+  padding: 1rem;
+  background: var(--panel);
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+
+.hint {
+  margin: 1.25rem 0;
+}
+
 .account {
   display: flex;
-  justify-content: center;
   align-items: center;
   gap: 1rem;
-  margin-top: 1rem;
 }
 
 .account button {

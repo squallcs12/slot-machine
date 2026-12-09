@@ -48,6 +48,7 @@ export default function SlotMachine() {
   const [username, setUsername] = useState<string | null>(null);
   const [balance, setBalance] = useState(0);
   const [checking, setChecking] = useState(true);
+  const [showLogin, setShowLogin] = useState(false);
 
   useEffect(() => {
     fetchPaylines().then(setPaylines, (err: Error) => setError(err.message));
@@ -72,6 +73,7 @@ export default function SlotMachine() {
   async function handleLogin(name: string, password: string) {
     const player = await login(name, password);
     setError(null);
+    setShowLogin(false);
     setUsername(player.username);
     setBalance(player.balance);
   }
@@ -105,6 +107,30 @@ export default function SlotMachine() {
 
   return (
     <section className="machine" aria-label="Sunrise Sevens">
+      <header className="topbar">
+        {!checking && username === null && (
+          <div className="login-menu">
+            <button
+              type="button"
+              onClick={() => setShowLogin(!showLogin)}
+              aria-expanded={showLogin}
+            >
+              Log in
+            </button>
+            {showLogin && <LoginForm onLogin={handleLogin} />}
+          </div>
+        )}
+        {!checking && username !== null && (
+          <div className="account">
+            <span>Player: {username}</span>
+            <output aria-label="Balance">Balance: {formatAmount(balance)}</output>
+            <button type="button" onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
+        )}
+      </header>
+
       <h1>Sunrise Sevens</h1>
 
       <div role="grid" aria-label="Reel window" className="window">
@@ -144,17 +170,9 @@ export default function SlotMachine() {
       </div>
 
       {checking && <p>Loading…</p>}
-      {!checking && username === null && <LoginForm onLogin={handleLogin} />}
+      {!checking && username === null && <p className="hint">Log in to play.</p>}
       {!checking && username !== null && (
         <>
-          <div className="account">
-            <span>Player: {username}</span>
-            <output aria-label="Balance">Balance: {formatAmount(balance)}</output>
-            <button type="button" onClick={handleLogout}>
-              Log out
-            </button>
-          </div>
-
           <div className="controls">
             <button
               type="button"
