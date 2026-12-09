@@ -10,8 +10,3 @@ class SpinRequestSerializer(serializers.Serializer):
         if value % BET_STEP:
             raise serializers.ValidationError(f"Bet must be a multiple of {BET_STEP}.")
         return value
-
-
-class LoginSerializer(serializers.Serializer):
-    username = serializers.CharField()
-    password = serializers.CharField()

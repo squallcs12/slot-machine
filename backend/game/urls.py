@@ -1,6 +1,10 @@
 from django.urls import path
 
-from game.views import GameView, LoginView, LogoutView, MeView, SpinView
+from game.views.game_view import GameView
+from game.views.login_view import LoginView
+from game.views.logout_view import LogoutView
+from game.views.me_view import MeView
+from game.views.spin_view import SpinView
 
 urlpatterns = [
     path("game/", GameView.as_view(), name="game"),

@@ -1,7 +1,5 @@
 """Pure spin evaluation: stops in, result out. No I/O, no randomness."""
 
-from dataclasses import asdict, dataclass
-
 from game.config import (
     PAYLINES,
     PAYTABLE,
@@ -11,38 +9,9 @@ from game.config import (
     SCATTER_PAYS,
     WILD,
 )
-
-Position = tuple[int, int]  # (row, reel)
-
-
-@dataclass(frozen=True)
-class LineWin:
-    line: int  # 1-based payline number
-    symbol: str
-    count: int
-    payout: int
-    positions: list[Position]
-
-
-@dataclass(frozen=True)
-class ScatterWin:
-    count: int
-    payout: int
-    positions: list[Position]
-
-
-@dataclass(frozen=True)
-class SpinResult:
-    bet: int
-    line_bet: int
-    stops: list[int]
-    window: list[list[str]]  # window[row][reel]
-    line_wins: list[LineWin]
-    scatter: ScatterWin
-    total_win: int
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+from game.engine.line_win import LineWin
+from game.engine.scatter_win import ScatterWin
+from game.engine.spin_result import SpinResult
 
 
 def build_window(stops: list[int]) -> list[list[str]]:

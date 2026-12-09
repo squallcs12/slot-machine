@@ -65,6 +65,24 @@ Send `Authorization: Token <token>` on everything except `GET /api/game/` and lo
 `window[row][reel]`, `positions` are `[row, reel]`. Invalid bets, and bets above the
 balance (`"Insufficient balance."`), return `400` with `{"bet": ["..."]}`. `GET /api/game/` returns the paytable, paylines and bet limits.
 
+## Health checks
+
+Public and unauthenticated, at the root (not under `/api`, so they are not proxied by Next.js):
+
+| Endpoint | Use | |
+| --- | --- | --- |
+| `GET /healthz/` | liveness | `200` while the process answers. Checks no dependencies, so a database or Redis outage never gets healthy pods restarted. |
+| `GET /readyz/` | readiness | `200` when PostgreSQL and the cache (Redis) both work, otherwise `503` with `{"checks": {"database": "ok", "cache": "error"}}`. Details go to the log, not the response. |
+
+```yaml
+livenessProbe:
+  httpGet: { path: /healthz/, port: 8000, httpHeaders: [{ name: Host, value: localhost }] }
+readinessProbe:
+  httpGet: { path: /readyz/, port: 8000, httpHeaders: [{ name: Host, value: localhost }] }
+```
+
+Kubernetes sends the pod IP as `Host`, which Django rejects unless it is in `DJANGO_ALLOWED_HOSTS`. Setting the header as above avoids having to allow every pod IP.
+
 ## Decisions and assumptions
 
 The spec was handed over as-is. These are the gaps and how I filled them. All
@@ -82,7 +100,7 @@ game data lives in `backend/game/config.py`.
 | RNG | `secrets` (OS CSPRNG), isolated in `game/rng.py` so a certified RNG can replace it. |
 | Auth (not in the spec) | Bearer token per login (`GameSession`). Players are created by staff in the admin; there is no self-signup. Logout deletes the session. |
 | Concurrent sessions (not in the spec) | Three limits in `config.py`, each overridable by an environment variable of the same name: `MAX_SESSIONS_PER_PLAYER` (default 1), `MAX_ACTIVE_SESSIONS` across all players (default 100) and `SESSION_IDLE_TIMEOUT` in seconds (default 1800). A session is active until logout or until it has been idle for the timeout. At a limit a **new login is refused** (`409` per player, `503` system-wide); older sessions are never kicked. Staff can delete a stuck session under **Game → Game sessions**. |
-| Spin rate limit (not in the spec) | Two DRF throttles (`game/throttles.py`), both calculated from `config.py` settings that each have an env var of the same name. `MIN_SPIN_INTERVAL` (default 1.0 s) is the minimum time between two spins in one session. **Per player:** `MAX_SESSIONS_PER_PLAYER` spins per interval, i.e. `60 × sessions / interval` per minute (60 by default). **Per IP:** `MAX_PLAYERS_PER_IP` (default 10, e.g. one event on one wifi) spins per interval, i.e. `60 × players / interval` = 600 per minute by default. People sharing an IP are assumed to play together with one session each, so this is not multiplied by `MAX_SESSIONS_PER_PLAYER`. No minute-long bursts. Both are published as `spin_limit` in `GET /api/game/`. Over a limit: `429` with `Retry-After`. History lives in Django's cache (per-process locmem by default); with several workers, point `CACHES` at a shared backend. Invalid bets also count, since DRF throttles before validation. |
+| Spin rate limit (not in the spec) | Two DRF throttles (`game/throttles/`), both calculated from `config.py` settings that each have an env var of the same name. `MIN_SPIN_INTERVAL` (default 1.0 s) is the minimum time between two spins in one session. **Per player:** `MAX_SESSIONS_PER_PLAYER` spins per interval, i.e. `60 × sessions / interval` per minute (60 by default). **Per IP:** `MAX_PLAYERS_PER_IP` (default 10, e.g. one event on one wifi) spins per interval, i.e. `60 × players / interval` = 600 per minute by default. People sharing an IP are assumed to play together with one session each, so this is not multiplied by `MAX_SESSIONS_PER_PLAYER`. No minute-long bursts. Both are published as `spin_limit` in `GET /api/game/`. Over a limit: `429` with `Retry-After`. History lives in Django's cache: **Redis when `REDIS_URL` is set** (Compose does; set it for every pod when deploying, e.g. to ElastiCache) so all workers and pods share it, otherwise per-process local memory, which only suits a single process. Sessions, wallets and the login lock are in Postgres, so they are already shared. Invalid bets also count, since DRF throttles before validation. |
 | Client IP for the IP limit | `NUM_PROXIES` (default `0`): only `REMOTE_ADDR` is trusted and `X-Forwarded-For` is ignored, so it can't be spoofed. Behind exactly one trusted reverse proxy that appends `X-Forwarded-For` (nginx, a load balancer), set `NUM_PROXIES=1`. **In this Docker setup the Next.js `/api` rewrite does not forward the client IP**, so Django sees the frontend container for everyone and the IP limit acts as one shared limit; per-IP limiting needs a real proxy in front. |
 | Wallet money | One `Wallet` per user in PostgreSQL, integer minor units, starts at `0`. Staff top up by editing the balance in the admin. |
 | Debit and credit | Each spin runs in one transaction on a row-locked wallet: debit the bet, credit the win. A bet above the balance is rejected before any spin happens, so concurrent spins cannot overspend. |
