@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from game import rng
 from game.engine.evaluate import evaluate
-from game.models import Wallet
+from game.models import Spin, Wallet
 from game.serializers.spin_request_serializer import SpinRequestSerializer
 from game.throttles.spin_ip_rate_throttle import SpinIpRateThrottle
 from game.throttles.spin_rate_throttle import SpinRateThrottle
@@ -29,5 +29,6 @@ class SpinView(APIView):
             result = evaluate(rng.random_stops(), bet)
             wallet.balance += result.total_win - bet
             wallet.save(update_fields=["balance"])
+            Spin.objects.create(user=request.user, result=result.to_dict(), balance_after=wallet.balance)
 
         return Response({**result.to_dict(), "balance": wallet.balance})

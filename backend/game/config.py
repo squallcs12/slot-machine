@@ -96,3 +96,8 @@ MIN_SPIN_INTERVAL = float(os.environ.get("MIN_SPIN_INTERVAL", "1.0"))
 # is derived from it: MAX_PLAYERS_PER_IP spins per MIN_SPIN_INTERVAL (one per player),
 # not multiplied by MAX_SESSIONS_PER_PLAYER.
 MAX_PLAYERS_PER_IP = int(os.environ.get("MAX_PLAYERS_PER_IP", "10"))
+
+
+# ASSUMPTION: every played spin is stored forever (no retention policy) and the history
+# API returns this many per page (env HISTORY_PAGE_SIZE).
+HISTORY_PAGE_SIZE = int(os.environ.get("HISTORY_PAGE_SIZE", "20"))

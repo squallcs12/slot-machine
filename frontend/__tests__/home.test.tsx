@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import Home from "@/app/page";
@@ -11,6 +11,7 @@ import { illustrationSpin, losingSpin, paylines, scatterSpin } from "@/test-util
 const fetchMock = jest.fn();
 const gameMock = jest.fn();
 const meMock = jest.fn();
+const historyMock = jest.fn();
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -36,10 +37,12 @@ beforeEach(() => {
   fetchMock.mockReset();
   gameMock.mockReset().mockResolvedValue(jsonResponse({ paylines }));
   meMock.mockReset().mockResolvedValue(jsonResponse({ username: "alice", balance: 1000 }));
+  historyMock.mockReset().mockResolvedValue(jsonResponse({ count: 0, next: null, results: [] }));
   localStorage.clear();
   global.fetch = ((url: string, init?: RequestInit) => {
     if (url === "/api/game") return gameMock();
     if (url === "/api/me") return meMock(url, init);
+    if (url.startsWith("/api/history")) return historyMock(url);
     return fetchMock(url, init);
   }) as typeof fetch;
 });
@@ -49,6 +52,7 @@ async function renderSignedIn() {
   setToken("tok");
   render(<Home />);
   await screen.findByRole("button", { name: "Spin" });
+  await waitFor(() => expect(screen.queryByText("Loading history…")).not.toBeInTheDocument());
 }
 
 const noContent = {
@@ -359,5 +363,125 @@ describe("Home screen", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient balance.");
     expect(screen.getByLabelText("Balance")).toHaveTextContent("Balance: 10.00");
+  });
+
+  describe("spin history", () => {
+    const playedAt = "2026-12-09T10:00:00Z";
+    const time = new Date(playedAt).toLocaleTimeString();
+    const winning = { id: 12, created_at: playedAt, balance_after: 910, result: illustrationSpin };
+    const losing = { id: 11, created_at: playedAt, balance_after: 900, result: losingSpin };
+
+    function historyPage(results: unknown[], next: string | null = null) {
+      return jsonResponse({ count: results.length, next, results });
+    }
+
+    it("tells a new player they have no spins yet", async () => {
+      await renderSignedIn();
+
+      expect(screen.getByLabelText("Spin history")).toHaveTextContent("No spins yet.");
+      expect(historyMock).toHaveBeenCalledWith("/api/history?page=1");
+    });
+
+    it("lists past spins with their bet and win", async () => {
+      historyMock.mockResolvedValue(historyPage([winning, losing]));
+      await renderSignedIn();
+
+      const list = within(screen.getByLabelText("Spin history"));
+      expect(
+        list.getByRole("button", { name: `#12 · ${time} · Bet 1.00 · Win 0.10` }),
+      ).toBeInTheDocument();
+      expect(
+        list.getByRole("button", { name: `#11 · ${time} · Bet 1.00 · No win` }),
+      ).toBeInTheDocument();
+      expect(list.queryByText("No spins yet.")).not.toBeInTheDocument();
+    });
+
+    it("shows a past spin on the reels again, with its highlights and payline", async () => {
+      historyMock.mockResolvedValue(historyPage([winning, losing]));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: /^#12/ }));
+
+      expect(cells().slice(0, 5)).toEqual(["SEVEN", "BELL", "A", "K", "Q"]);
+      expect(highlightedCells()).toEqual(["2", "6", "10"]);
+      expect(screen.getByTestId("payline-5")).toHaveAttribute("points", "0.5,2.5 1.5,1.5 2.5,0.5");
+      expect(screen.getByText("Viewing past spin #12")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^#12/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: /^#11/ })).toHaveAttribute("aria-pressed", "false");
+      expect(within(screen.getByLabelText("Result")).getByText("Win: 0.10")).toBeInTheDocument();
+      // Looking back does not touch the wallet.
+      expect(screen.getByLabelText("Balance")).toHaveTextContent("Balance: 10.00");
+    });
+
+    it("reloads the history after a new spin and stops showing the old one", async () => {
+      historyMock.mockResolvedValueOnce(historyPage([losing]));
+      await renderSignedIn();
+      await userEvent.click(screen.getByRole("button", { name: /^#11/ }));
+      expect(screen.getByText("Viewing past spin #11")).toBeInTheDocument();
+      historyMock.mockResolvedValueOnce(historyPage([winning, losing]));
+      fetchMock.mockResolvedValueOnce(jsonResponse(illustrationSpin));
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(await screen.findByRole("button", { name: /^#12/ })).toBeInTheDocument();
+      expect(screen.queryByText(/Viewing past spin/)).not.toBeInTheDocument();
+      expect(historyMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads older spins on request", async () => {
+      historyMock
+        .mockResolvedValueOnce(historyPage([winning], "http://x/api/history/?page=2"))
+        .mockResolvedValueOnce(historyPage([losing]));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+      expect(await screen.findByRole("button", { name: /^#11/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^#12/ })).toBeInTheDocument();
+      expect(historyMock).toHaveBeenLastCalledWith("/api/history?page=2");
+      expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    });
+
+    it("shows an error when the history cannot be loaded", async () => {
+      historyMock.mockResolvedValue(jsonResponse({}, 500));
+      await renderSignedIn();
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not load your history (HTTP 500)");
+      expect(screen.queryByText("No spins yet.")).not.toBeInTheDocument();
+    });
+
+    it("shows an error when older spins cannot be loaded", async () => {
+      historyMock
+        .mockResolvedValueOnce(historyPage([winning], "http://x/api/history/?page=2"))
+        .mockResolvedValueOnce(jsonResponse({}, 500));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your history");
+      expect(screen.getByRole("button", { name: /^#12/ })).toBeInTheDocument();
+    });
+
+    it("is not shown, or fetched, until the player logs in", async () => {
+      render(<Home />);
+
+      await screen.findByRole("button", { name: "Log in" });
+      expect(screen.queryByLabelText("Spin history")).not.toBeInTheDocument();
+      expect(historyMock).not.toHaveBeenCalled();
+    });
+
+    it("disappears on logout, together with the replayed spin", async () => {
+      historyMock.mockResolvedValue(historyPage([winning]));
+      await renderSignedIn();
+      await userEvent.click(screen.getByRole("button", { name: /^#12/ }));
+      fetchMock.mockResolvedValueOnce(noContent);
+
+      await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+
+      expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Spin history")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Viewing past spin/)).not.toBeInTheDocument();
+      expect(cells()).toEqual(Array(15).fill("?"));
+    });
   });
 });

@@ -8,7 +8,7 @@ export interface LineWin {
   positions: Position[];
 }
 
-export interface SpinResult {
+export interface SpinOutcome {
   bet: number;
   line_bet: number;
   stops: number[];
@@ -16,8 +16,24 @@ export interface SpinResult {
   line_wins: LineWin[];
   scatter: { count: number; payout: number; positions: Position[] };
   total_win: number;
+}
+
+export interface SpinResult extends SpinOutcome {
   /** Wallet balance after this spin's debit and credit. */
   balance: number;
+}
+
+export interface HistoryItem {
+  id: number;
+  created_at: string;
+  balance_after: number;
+  result: SpinOutcome;
+}
+
+export interface HistoryPage {
+  count: number;
+  next: string | null;
+  results: HistoryItem[];
 }
 
 const TOKEN_KEY = "sunrise-sevens-token";
@@ -78,6 +94,9 @@ export async function login(username: string, password: string): Promise<Player>
   setToken(token);
   return player;
 }
+
+export const fetchHistory = (page: number) =>
+  request<HistoryPage>(`/api/history?page=${page}`, "Could not load your history");
 
 export const fetchMe = () => request<Player>("/api/me", "Could not load your account");
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import LoginForm from "@/components/LoginForm";
+import SpinHistory from "@/components/SpinHistory";
 import {
   ApiError,
   clearToken,
@@ -13,7 +14,7 @@ import {
   login,
   logout,
   spin,
-  type SpinResult,
+  type SpinOutcome,
 } from "@/lib/api";
 
 // Total bet levels in minor units. Each is a multiple of the 20 paylines.
@@ -27,7 +28,7 @@ function pathPoints(cells: [row: number, reel: number][]): string {
   return cells.map(([row, reel]) => `${reel + 0.5},${row + 0.5}`).join(" ");
 }
 
-function winningCells(result: SpinResult | null): Set<string> {
+function winningCells(result: SpinOutcome | null): Set<string> {
   const cells = new Set<string>();
   if (!result) return cells;
   for (const win of result.line_wins) {
@@ -41,7 +42,9 @@ function winningCells(result: SpinResult | null): Set<string> {
 
 export default function SlotMachine() {
   const [level, setLevel] = useState(DEFAULT_LEVEL);
-  const [result, setResult] = useState<SpinResult | null>(null);
+  const [result, setResult] = useState<SpinOutcome | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [spinCount, setSpinCount] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paylines, setPaylines] = useState<number[][]>([]);
@@ -82,6 +85,7 @@ export default function SlotMachine() {
     await logout().catch(() => undefined);
     setUsername(null);
     setResult(null);
+    setViewing(null);
   }
 
   async function handleSpin() {
@@ -90,12 +94,15 @@ export default function SlotMachine() {
     try {
       const next = await spin(bet);
       setResult(next);
+      setViewing(null);
+      setSpinCount((count) => count + 1);
       setBalance(next.balance);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         clearToken();
         setUsername(null);
         setResult(null);
+        setViewing(null);
         setError("Your session has expired. Please log in again.");
       } else {
         setError(err instanceof Error ? err.message : "Spin failed");
@@ -132,6 +139,8 @@ export default function SlotMachine() {
       </header>
 
       <h1>Sunrise Sevens</h1>
+
+      {viewing !== null && <p className="viewing">Viewing past spin #{viewing}</p>}
 
       <div role="grid" aria-label="Reel window" className="window">
         {Array.from({ length: ROWS }, (_, row) => (
@@ -221,6 +230,17 @@ export default function SlotMachine() {
           </li>
         ))}
       </ol>
+
+      {username !== null && (
+        <SpinHistory
+          refreshKey={spinCount}
+          selectedId={viewing}
+          onSelect={(id, outcome) => {
+            setResult(outcome);
+            setViewing(id);
+          }}
+        />
+      )}
 
       {result && (
         <div aria-label="Result" className="result">
