@@ -22,7 +22,7 @@ SYMBOLS = (SEVEN, BELL, CHERRY, A, K, Q, J, WILD, SCATTER)
 REELS = 5
 ROWS = 3
 
-# Multiplier of the LINE bet, keyed by number of consecutive matches from reel 1.
+# Multiplier of the LINE bet, keyed by number of consecutive matches, counted left to right from any reel.
 # Ordered from most to least valuable.
 PAYTABLE: dict[str, dict[int, int]] = {
     SEVEN: {3: 10, 4: 50, 5: 500},

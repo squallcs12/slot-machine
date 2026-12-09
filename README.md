@@ -130,9 +130,9 @@ game data lives in `backend/game/config.py`.
 
 | Gap in the spec | Decision |
 | --- | --- |
-| "20 paylines" but none defined | A common 20-line layout, listed in `config.py`. **Confirmed by product.** It sets the RTP (49.14%, computed exactly by enumerating all outcomes). |
+| "20 paylines" but none defined | A common 20-line layout, listed in `config.py`. **Confirmed by product.** Together with the paytable and strips it sets the RTP: **75.38%**, computed exactly by enumerating all 15⁵ outcomes (it was 49.14% when runs had to start at reel 1). |
 | Which strip index is shown | `stop` = index shown in the top row, strips wrap. This reproduces the spec's illustration exactly (all stops `0`). |
-| Where a winning run starts | The spec says "consecutive matching symbols on a payline, counted left to right" but not that the run must start at reel 1. Read as **anchored at reel 1**, the normal slot-machine behaviour (**confirmed**): `BELL K WILD K J` pays nothing. Paying a run anywhere on the line would raise the RTP. |
+| Where a winning run starts | "Consecutive matching symbols on a payline, counted left to right": a run **may start on any reel**, not only reel 1 (**product decision**). `BELL K WILD K J` pays 3 × K (reels 2-4), and the WILD still substitutes. Every symbol is tried from every start and the best run on the line wins (leftmost on a tie). The highlighted cells cover only the winning run. |
 | WILD-only line (WILD has no paytable entry) | Each paying symbol is tried with WILD substituting; the **highest-paying interpretation** wins. A line of 5 WILDs pays as 5 × SEVEN. |
 | More than one win on a line | Only the highest win per line is paid. Line wins and scatter wins are added together. |
 | SCATTER on a line | Breaks the line (WILD doesn't substitute for it). Scatters pay on the total bet, in addition to line wins. |

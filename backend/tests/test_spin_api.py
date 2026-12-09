@@ -38,9 +38,27 @@ def test_five_sevens_on_top_line(spin: Spin) -> None:
 
     assert body["window"][0] == ["SEVEN"] * 5
     assert [(w["line"], w["symbol"], w["count"], w["payout"]) for w in body["line_wins"]] == [
-        (2, "SEVEN", 5, 2500)
+        (2, "SEVEN", 5, 2500),
+        (8, "SEVEN", 3, 50),  # runs may start after reel 1: reels 2-4 of line 8
+        (14, "SEVEN", 3, 50),  # reels 3-5 of line 14
     ]
-    assert body["total_win"] == 2500
+    assert body["total_win"] == 2600
+
+
+def test_a_run_may_start_after_reel_one(spin: Spin) -> None:
+    # Line 1 is the middle row: BELL A SEVEN SEVEN SEVEN. Nothing matches on reels 1-2, but
+    # the three SEVENs on reels 3-5 are a run of 3: 10 x line bet (5) = 50.
+    body = spin([0, 0, 2, 6, 5])
+
+    assert body["window"][1] == ["BELL", "A", "SEVEN", "SEVEN", "SEVEN"]
+    first = next(w for w in body["line_wins"] if w["line"] == 1)
+    assert first == {
+        "line": 1,
+        "symbol": "SEVEN",
+        "count": 3,
+        "payout": 50,
+        "positions": [[1, 2], [1, 3], [1, 4]],
+    }
 
 
 def test_wilds_substitute_and_pay_the_best_interpretation(spin: Spin) -> None:
@@ -52,12 +70,15 @@ def test_wilds_substitute_and_pay_the_best_interpretation(spin: Spin) -> None:
         2: ("SEVEN", 5, 2500),  # W W W W W
         5: ("A", 3, 10),  # A A W J A
         6: ("Q", 4, 25),  # W W Q Q A
-        8: ("K", 4, 25),  # K W W W J
+        7: ("Q", 3, 5),  # run starts on reel 3
+        8: ("SEVEN", 3, 50),  # run starts on reel 2
+        10: ("Q", 3, 5),  # run starts on reel 2
         14: ("A", 3, 10),  # W A W J W
+        16: ("J", 3, 5),  # run starts on reel 3
         18: ("K", 5, 100),  # W W K W W
         20: ("SEVEN", 3, 50),  # W SEVEN W Q W
     }
-    assert body["total_win"] == 2720
+    assert body["total_win"] == 2760
 
 
 def test_strips_wrap_around(spin: Spin) -> None:
@@ -65,15 +86,15 @@ def test_strips_wrap_around(spin: Spin) -> None:
 
     assert body["window"][0] == ["A", "A", "BELL", "BELL", "K"]
     assert body["window"][1] == ["SEVEN", "BELL", "A", "K", "Q"]
-    assert body["total_win"] == 35
+    assert body["total_win"] == 40
 
 
 @pytest.mark.parametrize(
     ("stops", "count", "scatter_payout", "total"),
     [
-        ([12, 13, 13, 1, 1], 3, 200, 240),  # 2x total bet + 4 x A on line 15
-        ([12, 13, 13, 12, 1], 4, 1000, 1040),  # 10x total bet + 4 x A on line 15
-        ([11, 12, 12, 11, 12], 5, 5000, 5000),  # 50x total bet; scatters break every line
+        ([12, 13, 13, 1, 1], 3, 200, 290),  # 2x total bet + line wins
+        ([12, 13, 13, 12, 1], 4, 1000, 1090),  # 10x total bet + line wins
+        ([11, 12, 12, 11, 12], 5, 5000, 5020),  # 50x total bet + two 3 x A runs after the scatters
     ],
 )
 def test_scatter_pays_total_bet_from_anywhere(
@@ -96,7 +117,7 @@ def test_payout_scales_with_bet(spin: Spin) -> None:
     body = spin([0, 8, 3, 7, 6], bet=20)
 
     assert body["line_bet"] == 1
-    assert body["total_win"] == 500
+    assert body["total_win"] == 520
 
 
 def test_real_rng_returns_valid_stops(client: APIClient) -> None:

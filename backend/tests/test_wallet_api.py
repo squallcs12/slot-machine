@@ -10,7 +10,7 @@ from game.models import Wallet
 from tests.conftest import STARTING_BALANCE
 
 ILLUSTRATION = [0, 0, 0, 0, 0]  # 3 x A on line 5: wins 10 on a 100 bet
-NO_WIN = [11, 12, 3, 9, 1]  # pays nothing, scatters included
+NO_WIN = [0, 0, 1, 0, 0]  # pays nothing, scatters included
 
 
 def balance(client: APIClient) -> int:

@@ -10,7 +10,7 @@ from tests.conftest import PASSWORD, STARTING_BALANCE
 from tests.helpers import after
 
 ILLUSTRATION = [0, 0, 0, 0, 0]  # wins 10 on a bet of 100
-NO_WIN = [11, 12, 3, 9, 1]
+NO_WIN = [0, 0, 1, 0, 0]
 
 
 @pytest.fixture(autouse=True)

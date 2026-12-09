@@ -23,24 +23,26 @@ def build_window(stops: list[int]) -> list[list[str]]:
     return [[column[row] for column in columns] for row in range(ROWS)]
 
 
-def best_line_match(symbols: list[str]) -> tuple[str, int] | None:
-    """Return the highest-paying (symbol, count) for a payline, if any.
+def best_line_match(symbols: list[str]) -> tuple[str, int, int] | None:
+    """Return the highest-paying (symbol, start reel, count) run for a payline, if any.
 
-    WILD substitutes for every paying symbol, so each paying symbol is tried
-    and the most valuable interpretation wins. This also settles the case the
-    spec is silent on: a line of only WILDs pays as the top symbol.
+    A run is consecutive matching symbols counted left to right; it may start on any reel.
+    WILD substitutes for every paying symbol, so each paying symbol is tried from every
+    starting reel and the most valuable interpretation wins (the leftmost on a tie). This also
+    settles the case the spec is silent on: a line of only WILDs pays as the top symbol.
     """
-    best: tuple[str, int] | None = None
+    best: tuple[str, int, int] | None = None
     best_multiplier = 0
     for candidate, pays in PAYTABLE.items():
-        count = 0
-        for symbol in symbols:
-            if symbol not in (candidate, WILD):
-                break
-            count += 1
-        multiplier = pays.get(count, 0)
-        if multiplier > best_multiplier:
-            best, best_multiplier = (candidate, count), multiplier
+        for start in range(len(symbols)):
+            count = 0
+            for symbol in symbols[start:]:
+                if symbol not in (candidate, WILD):
+                    break
+                count += 1
+            multiplier = pays.get(count, 0)
+            if multiplier > best_multiplier:
+                best, best_multiplier = (candidate, start, count), multiplier
     return best
 
 
@@ -54,14 +56,14 @@ def evaluate(stops: list[int], bet: int) -> SpinResult:
         match = best_line_match(symbols)
         if match is None:
             continue
-        symbol, count = match
+        symbol, start, count = match
         line_wins.append(
             LineWin(
                 line=index,
                 symbol=symbol,
                 count=count,
                 payout=PAYTABLE[symbol][count] * line_bet,
-                positions=[(rows[reel], reel) for reel in range(count)],
+                positions=[(rows[reel], reel) for reel in range(start, start + count)],
             )
         )
 
