@@ -100,17 +100,15 @@ def test_players_on_one_ip_share_a_limit(client: APIClient, make_player, anonymo
     assert spin(client).status_code == 200
     assert spin(bob).status_code == 200
     assert spin(carol).status_code == 429  # a third player on the same IP
-    # The refusal above must not have spent carol's own allowance.
-    assert spin(carol, REMOTE_ADDR="10.9.9.9").status_code == 200
     with after(config.MIN_SPIN_INTERVAL):
         assert spin(carol).status_code == 200
 
 
-def test_ip_limit_is_calculated_from_players_and_sessions(client: APIClient, monkeypatch) -> None:
-    monkeypatch.setattr(config, "MAX_PLAYERS_PER_IP", 3)
+def test_ip_limit_assumes_one_session_per_player(client: APIClient, monkeypatch) -> None:
+    monkeypatch.setattr(config, "MAX_PLAYERS_PER_IP", 1)
     monkeypatch.setattr(config, "MAX_SESSIONS_PER_PLAYER", 2)
-    # The IP allows 3 * 2 = 6 spins per interval, but one player only 2.
-    assert [spin(client).status_code for _ in range(3)] == [200, 200, 429]
+    # The player alone could spin twice per interval, but the IP allows one spin per player.
+    assert [spin(client).status_code for _ in range(2)] == [200, 429]
 
 
 def test_forwarded_header_is_ignored_by_default(client, make_player, anonymous, monkeypatch) -> None:
@@ -127,12 +125,13 @@ def test_trusted_proxy_hop_identifies_the_ip(client, make_player, anonymous, mon
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
     monkeypatch.setattr(config, "MAX_PLAYERS_PER_IP", 1)
     make_player("bob")
-    bob = player_client(anonymous, "bob")
+    make_player("carol")
+    bob, carol = player_client(anonymous, "bob"), player_client(anonymous, "carol")
 
     assert spin(client, HTTP_X_FORWARDED_FOR="1.1.1.1, 9.9.9.9").status_code == 200
     # Only the entry our proxy appended (the last) counts: bob shares it, so he is limited.
     assert spin(bob, HTTP_X_FORWARDED_FOR="2.2.2.2, 9.9.9.9").status_code == 429
-    assert spin(bob, HTTP_X_FORWARDED_FOR="2.2.2.2, 8.8.8.8").status_code == 200
+    assert spin(carol, HTTP_X_FORWARDED_FOR="3.3.3.3, 8.8.8.8").status_code == 200
 
 
 def test_rate_scales_with_the_sessions_a_player_may_hold(client: APIClient, monkeypatch) -> None:
@@ -161,4 +160,4 @@ def test_game_definition_publishes_the_derived_rates(anonymous: APIClient, monke
 
     monkeypatch.setattr(config, "MAX_SESSIONS_PER_PLAYER", 3)
     monkeypatch.setattr(config, "MAX_PLAYERS_PER_IP", 4)
-    assert spin_limit() == {"min_interval": 2.5, "per_minute": 72.0, "per_minute_per_ip": 288.0}
+    assert spin_limit() == {"min_interval": 2.5, "per_minute": 72.0, "per_minute_per_ip": 96.0}

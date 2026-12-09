@@ -3,22 +3,7 @@ from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
 from game import config
 
 
-class CheckThenRecord:
-    """Check without recording; the view calls `commit()` once every throttle has passed.
-
-    DRF records a request as soon as one throttle passes, so a spin refused by a
-    second throttle would still spend the first one's allowance.
-    """
-
-    def throttle_success(self) -> bool:
-        return True
-
-    def commit(self) -> None:
-        self.history.insert(0, self.now)
-        self.cache.set(self.key, self.history, self.duration)
-
-
-class SpinRateThrottle(CheckThenRecord, UserRateThrottle):
+class SpinRateThrottle(UserRateThrottle):
     """Each session may spin once per `config.MIN_SPIN_INTERVAL` seconds.
 
     The limit is kept per player, and a player may hold `MAX_SESSIONS_PER_PLAYER`
@@ -39,11 +24,12 @@ class SpinRateThrottle(CheckThenRecord, UserRateThrottle):
         return config.MAX_SESSIONS_PER_PLAYER, config.MIN_SPIN_INTERVAL
 
 
-class SpinIpRateThrottle(CheckThenRecord, SimpleRateThrottle):
-    """The per-player spin rate, times the people who may share one IP.
+class SpinIpRateThrottle(SimpleRateThrottle):
+    """`MAX_PLAYERS_PER_IP` spins per `MIN_SPIN_INTERVAL`, keyed by client IP.
 
-    `MAX_PLAYERS_PER_IP * MAX_SESSIONS_PER_PLAYER` spins per `MIN_SPIN_INTERVAL`,
-    keyed by client IP. Which header supplies the IP is decided by the
+    People sharing an IP are assumed to be playing together with one session
+    each, so, unlike the per-player limit, this is not multiplied by
+    `MAX_SESSIONS_PER_PLAYER`. Which header supplies the IP is decided by the
     NUM_PROXIES setting (see README); by default only REMOTE_ADDR is trusted.
     """
 
@@ -53,11 +39,7 @@ class SpinIpRateThrottle(CheckThenRecord, SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
     def get_rate(self) -> str:
-        return f"{self._limit()}/{config.MIN_SPIN_INTERVAL}s"
+        return f"{config.MAX_PLAYERS_PER_IP}/{config.MIN_SPIN_INTERVAL}s"
 
     def parse_rate(self, rate: str) -> tuple[int, float]:
-        return self._limit(), config.MIN_SPIN_INTERVAL
-
-    @staticmethod
-    def _limit() -> int:
-        return config.MAX_PLAYERS_PER_IP * config.MAX_SESSIONS_PER_PLAYER
+        return config.MAX_PLAYERS_PER_IP, config.MIN_SPIN_INTERVAL

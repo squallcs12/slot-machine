@@ -40,13 +40,7 @@ class GameView(APIView):
                 "spin_limit": {
                     "min_interval": config.MIN_SPIN_INTERVAL,
                     "per_minute": round(60 * config.MAX_SESSIONS_PER_PLAYER / config.MIN_SPIN_INTERVAL, 2),
-                    "per_minute_per_ip": round(
-                        60
-                        * config.MAX_PLAYERS_PER_IP
-                        * config.MAX_SESSIONS_PER_PLAYER
-                        / config.MIN_SPIN_INTERVAL,
-                        2,
-                    ),
+                    "per_minute_per_ip": round(60 * config.MAX_PLAYERS_PER_IP / config.MIN_SPIN_INTERVAL, 2),
                 },
             }
         )
@@ -84,14 +78,6 @@ class SpinView(APIView):
     """Debit the bet, produce one spin and credit its win. Amounts are integer minor units."""
 
     throttle_classes = (SpinRateThrottle, SpinIpRateThrottle)
-
-    def check_throttles(self, request: Request) -> None:
-        throttles = self.get_throttles()
-        waits = [t.wait() for t in throttles if not t.allow_request(request, self)]
-        if waits:
-            self.throttled(request, max(waits))
-        for throttle in throttles:
-            throttle.commit()
 
     def post(self, request: Request) -> Response:
         serializer = SpinRequestSerializer(data=request.data)
