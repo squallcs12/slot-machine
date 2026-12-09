@@ -1,0 +1,76 @@
+"""Static definition of the Sunrise Sevens game.
+
+Everything the product spec gave us lives here, plus the assumptions we had
+to make where it was silent (marked ASSUMPTION). Changing the game means
+changing this file only.
+"""
+
+SEVEN = "SEVEN"
+BELL = "BELL"
+CHERRY = "CHERRY"
+A = "A"
+K = "K"
+Q = "Q"
+J = "J"
+WILD = "WILD"
+SCATTER = "SCATTER"
+
+SYMBOLS = (SEVEN, BELL, CHERRY, A, K, Q, J, WILD, SCATTER)
+
+REELS = 5
+ROWS = 3
+
+# Multiplier of the LINE bet, keyed by number of consecutive matches from reel 1.
+# Ordered from most to least valuable.
+PAYTABLE: dict[str, dict[int, int]] = {
+    SEVEN: {3: 10, 4: 50, 5: 500},
+    BELL: {3: 5, 4: 20, 5: 100},
+    CHERRY: {3: 4, 4: 15, 5: 75},
+    A: {3: 2, 4: 8, 5: 30},
+    K: {3: 1, 4: 5, 5: 20},
+    Q: {3: 1, 4: 5, 5: 20},
+    J: {3: 1, 4: 5, 5: 20},
+}
+
+# Multiplier of the TOTAL bet, keyed by number of SCATTERs anywhere in the window.
+SCATTER_PAYS: dict[int, int] = {3: 2, 4: 10, 5: 50}
+
+REEL_STRIPS: tuple[tuple[str, ...], ...] = (
+    (SEVEN, BELL, A, K, CHERRY, Q, J, WILD, K, A, BELL, J, SCATTER, Q, A),
+    (BELL, A, CHERRY, J, K, Q, WILD, A, SEVEN, K, J, BELL, Q, SCATTER, A),
+    (A, K, Q, SEVEN, J, BELL, CHERRY, A, WILD, Q, K, J, A, SCATTER, BELL),
+    (K, J, A, BELL, Q, CHERRY, A, SEVEN, WILD, J, Q, K, SCATTER, A, BELL),
+    (Q, A, J, K, BELL, A, SEVEN, CHERRY, Q, WILD, J, A, BELL, SCATTER, K),
+)
+
+# ASSUMPTION: the spec says "20 paylines" but does not define them. This is a
+# common industry 20-line layout. Each entry is the row index (0 = top) on
+# reels 1..5. Must be confirmed with product before go-live.
+PAYLINES: tuple[tuple[int, ...], ...] = (
+    (1, 1, 1, 1, 1),
+    (0, 0, 0, 0, 0),
+    (2, 2, 2, 2, 2),
+    (0, 1, 2, 1, 0),
+    (2, 1, 0, 1, 2),
+    (0, 0, 1, 2, 2),
+    (2, 2, 1, 0, 0),
+    (1, 0, 0, 0, 1),
+    (1, 2, 2, 2, 1),
+    (1, 0, 1, 2, 1),
+    (1, 2, 1, 0, 1),
+    (0, 1, 1, 1, 0),
+    (2, 1, 1, 1, 2),
+    (0, 1, 0, 1, 0),
+    (2, 1, 2, 1, 2),
+    (1, 1, 0, 1, 1),
+    (1, 1, 2, 1, 1),
+    (0, 0, 2, 0, 0),
+    (2, 2, 0, 2, 2),
+    (0, 2, 0, 2, 0),
+)
+
+# ASSUMPTION: money is handled in integer minor units (e.g. cents) to avoid
+# floating point. Total bet must split evenly across all paylines.
+BET_STEP = len(PAYLINES)
+MIN_BET = BET_STEP  # 0.20
+MAX_BET = 10_000  # 100.00
