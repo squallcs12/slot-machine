@@ -6,7 +6,9 @@ calculates the win, plus a minimal screen to drive it.
 - **backend/**: Django + Django REST Framework + PostgreSQL. Owns the game rules, RNG, evaluation, player logins and wallets.
 - **frontend/**: Next.js (App Router). Calls the backend through a Next.js rewrite (`/api/*`), so there is no CORS setup.
 
-## Run it
+## Run it (development)
+
+`docker-compose.yml` builds the **dev** images: hot reload, DEBUG on, test tools included.
 
 ```bash
 docker compose up --build
@@ -34,6 +36,42 @@ Run the backend tests (they need the `db` service):
 docker compose run --rm backend pytest
 ```
 
+## Production build
+
+The same Dockerfiles have a separate **prod** target, and `docker-compose.prod.yml` builds and runs
+it. Differences from dev: gunicorn instead of `runserver`; runtime dependencies only (no tests or
+dev tools); the admin's static files collected and served by WhiteNoise; Next.js as a standalone
+server (about 330 MB instead of 1.5 GB); both run as a non-root user; DEBUG off; no bind mounts.
+
+```bash
+cp .env.example .env     # set DJANGO_SECRET_KEY and POSTGRES_PASSWORD
+docker compose -f docker-compose.prod.yml up --build -d
+docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+```
+
+- **Secrets are required.** Outside debug mode the backend refuses to start without
+  `DJANGO_SECRET_KEY` (it fails on import), and compose refuses to start without the two secrets.
+  `DJANGO_DEBUG` is off unless set to `1`; only the dev image sets it.
+- **Migrations are a separate step.** The prod backend does not migrate on start, because several
+  replicas starting together must not race. Compose runs a one-shot `migrate` service first; on
+  Kubernetes run `python manage.py migrate --noinput` as a Job before rolling out.
+- **`BACKEND_URL` is a build argument of the frontend image.** Next.js fixes the `/api` rewrite
+  when it builds, so build with `--build-arg BACKEND_URL=http://<backend-service>:8000`.
+- **Redis is required with more than one worker or pod**, since throttle counters live there
+  (`REDIS_URL`, set in the compose file).
+- Behind TLS set `DJANGO_HTTPS=1` and `DJANGO_CSRF_TRUSTED_ORIGINS`; see `.env.example`.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | none | **required** unless `DJANGO_DEBUG=1` |
+| `DJANGO_DEBUG` | `0` | `1` only for development |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` | comma separated |
+| `DJANGO_HTTPS`, `DJANGO_CSRF_TRUSTED_ORIGINS` | off, empty | secure cookies and the proxy header, for TLS in front |
+| `POSTGRES_*`, `REDIS_URL` | see `settings.py` | database and shared cache |
+| `NUM_PROXIES` | `0` | trusted proxies appending `X-Forwarded-For` |
+| `WEB_CONCURRENCY` | `3` | gunicorn workers |
+| game and limits | see `backend/game/config.py` | `MIN_SPIN_INTERVAL`, `MAX_SESSIONS_PER_PLAYER`, `MAX_PLAYERS_PER_IP`, `MAX_ACTIVE_SESSIONS`, `SESSION_IDLE_TIMEOUT`, `MAX_LOGIN_ATTEMPTS`, `LOGIN_ATTEMPT_WINDOW`, `HISTORY_PAGE_SIZE` |
+
 ## API
 
 All amounts are **integer minor units** (cents). `bet` is the **total bet**;
@@ -43,10 +81,10 @@ Send `Authorization: Token <token>` on everything except `GET /api/game/` and lo
 
 | Endpoint | |
 | --- | --- |
-| `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials, `409` / `503` at a session limit |
+| `POST /api/auth/login/` `{username, password}` | `{token, username, balance}`; `400` on bad credentials, `409` / `503` at a session limit, `429` after too many attempts on the account |
 | `POST /api/auth/logout/` | `204`, invalidates the token |
 | `GET /api/me/` | `{username, balance}`; `401` once the session has been idle too long |
-| `POST /api/spin/` | below; `401` without a valid token, `429` if spinning faster than `MIN_SPIN_INTERVAL` |
+| `POST /api/spin/` | below; `401` without a valid token, `429` if spinning faster than `MIN_SPIN_INTERVAL`. Send an `Idempotency-Key` header (1-64 characters, e.g. a UUID) so a retry cannot play twice: repeating a key returns the original response with `Idempotent-Replayed: true` and changes nothing; the same key with a different bet is `409` |
 | `GET /api/history/?page=N` | the player's own past spins, newest first: `{count, next, previous, results: [{id, created_at, balance_after, result}]}`, where `result` is the spin response without `balance` |
 
 `POST /api/spin/` with `{"bet": 100}` debits the bet, credits the win and returns:
@@ -92,9 +130,9 @@ game data lives in `backend/game/config.py`.
 
 | Gap in the spec | Decision |
 | --- | --- |
-| "20 paylines" but none defined | A common 20-line layout, listed in `config.py`. **Needs product confirmation**; it changes RTP. |
+| "20 paylines" but none defined | A common 20-line layout, listed in `config.py`. **Confirmed by product.** It sets the RTP (49.14%, computed exactly by enumerating all outcomes). |
 | Which strip index is shown | `stop` = index shown in the top row, strips wrap. This reproduces the spec's illustration exactly (all stops `0`). |
-| Where a winning run starts | The spec says "consecutive matching symbols on a payline, counted left to right" but not that the run must start at reel 1. I read it as **anchored at reel 1**, the usual slot convention: `BELL K WILD K J` pays nothing. Paying a run anywhere on the line would raise the RTP. |
+| Where a winning run starts | The spec says "consecutive matching symbols on a payline, counted left to right" but not that the run must start at reel 1. Read as **anchored at reel 1**, the normal slot-machine behaviour (**confirmed**): `BELL K WILD K J` pays nothing. Paying a run anywhere on the line would raise the RTP. |
 | WILD-only line (WILD has no paytable entry) | Each paying symbol is tried with WILD substituting; the **highest-paying interpretation** wins. A line of 5 WILDs pays as 5 × SEVEN. |
 | More than one win on a line | Only the highest win per line is paid. Line wins and scatter wins are added together. |
 | SCATTER on a line | Breaks the line (WILD doesn't substitute for it). Scatters pay on the total bet, in addition to line wins. |
@@ -105,11 +143,12 @@ game data lives in `backend/game/config.py`.
 | Spin rate limit (not in the spec) | Two DRF throttles (`game/throttles/`), both calculated from `config.py` settings that each have an env var of the same name. `MIN_SPIN_INTERVAL` (default 1.0 s) is the minimum time between two spins in one session. **Per player:** `MAX_SESSIONS_PER_PLAYER` spins per interval, i.e. `60 × sessions / interval` per minute (60 by default). **Per IP:** `MAX_PLAYERS_PER_IP` (default 10, e.g. one event on one wifi) spins per interval, i.e. `60 × players / interval` = 600 per minute by default. People sharing an IP are assumed to play together with one session each, so this is not multiplied by `MAX_SESSIONS_PER_PLAYER`. No minute-long bursts. Both are published as `spin_limit` in `GET /api/game/`. Over a limit: `429` with `Retry-After`. History lives in Django's cache: **Redis when `REDIS_URL` is set** (Compose does; set it for every pod when deploying, e.g. to ElastiCache) so all workers and pods share it, otherwise per-process local memory, which only suits a single process. Sessions, wallets and the login lock are in Postgres, so they are already shared. Invalid bets also count, since DRF throttles before validation. |
 | Client IP for the IP limit | `NUM_PROXIES` (default `0`): only `REMOTE_ADDR` is trusted and `X-Forwarded-For` is ignored, so it can't be spoofed. Behind exactly one trusted reverse proxy that appends `X-Forwarded-For` (nginx, a load balancer), set `NUM_PROXIES=1`. **In this Docker setup the Next.js `/api` rewrite does not forward the client IP**, so Django sees the frontend container for everyone and the IP limit acts as one shared limit; per-IP limiting needs a real proxy in front. |
 | Spin history (not in the spec) | Every spin that is played is stored with its full result as JSON, exactly as the player saw it, so it can be replayed on screen even if the game config changes later. Spins that are refused (bad bet, no balance, throttled) are not recorded. It is written in the same transaction as the wallet change. Players only see their own; staff get a read-only list under **Game → Spins**. Page size is `HISTORY_PAGE_SIZE` in `config.py` (default 20). **Nothing is ever deleted**, so production needs a retention policy or partitioning. |
+| Login rate limit (not in the spec) | `MAX_LOGIN_ATTEMPTS` per `LOGIN_ATTEMPT_WINDOW` seconds (default 5 per 300 s), **per account**, so changing IP does not help a guesser. Every attempt counts, including for unknown usernames, so the throttle does not reveal which accounts exist, and including successful ones. A locked account is refused (`429`) even with the right password until the window passes. |
+| Idempotency key on spin (not in the spec) | The key is stored with the spin and is unique per player (enforced by the database); the wallet row lock makes two simultaneous requests with one key run one after the other. The key is optional for API clients, and the web client always sends one, reusing it when it cannot tell whether a spin happened (network error or 5xx). A retry sent inside `MIN_SPIN_INTERVAL` of the original is throttled (`429`) before it can be replayed, so retry after `Retry-After`. Keys are kept as long as the spins are. |
 | Wallet money | One `Wallet` per user in PostgreSQL, integer minor units, starts at `0`. Staff top up by editing the balance in the admin. |
 | Debit and credit | Each spin runs in one transaction on a row-locked wallet: debit the bet, credit the win. A bet above the balance is rejected before any spin happens, so concurrent spins cannot overspend. |
 
 **Out of scope, on purpose.** In production I'd add:
-- a round ID and an idempotency key, so a retried request can't pay twice;
 - an audit log of stops, results and every wallet movement;
 - self-signup and password reset;
 - an RTP / volatility simulation, to check the math against the target before go-live.

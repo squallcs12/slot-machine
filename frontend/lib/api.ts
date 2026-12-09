@@ -60,7 +60,7 @@ export interface Player {
 async function request<T>(
   path: string,
   fallback: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<T> {
   const token = getToken();
   const response = await fetch(path, {
@@ -68,6 +68,7 @@ async function request<T>(
     headers: {
       ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Token ${token}` } : {}),
+      ...init.headers,
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
@@ -81,9 +82,16 @@ async function request<T>(
   return body as T;
 }
 
-/** Amounts are integer minor units (cents), as returned by the backend. */
-export const spin = (bet: number) =>
-  request<SpinResult>("/api/spin", "Spin failed", { method: "POST", body: { bet } });
+/**
+ * Amounts are integer minor units (cents), as returned by the backend. The key makes a retry of
+ * the same spin safe: the server returns the original result instead of playing again.
+ */
+export const spin = (bet: number, idempotencyKey: string) =>
+  request<SpinResult>("/api/spin", "Spin failed", {
+    method: "POST",
+    body: { bet },
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
 
 export async function login(username: string, password: string): Promise<Player> {
   const { token, ...player } = await request<Player & { token: string }>(

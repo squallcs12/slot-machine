@@ -45,9 +45,8 @@ REEL_STRIPS: tuple[tuple[str, ...], ...] = (
     (Q, A, J, K, BELL, A, SEVEN, CHERRY, Q, WILD, J, A, BELL, SCATTER, K),
 )
 
-# ASSUMPTION: the spec says "20 paylines" but does not define them. This is a
-# common industry 20-line layout. Each entry is the row index (0 = top) on
-# reels 1..5. Must be confirmed with product before go-live.
+# The spec says "20 paylines" but does not define them. This common industry 20-line layout
+# was confirmed by product. Each entry is the row index (0 = top) on reels 1..5.
 PAYLINES: tuple[tuple[int, ...], ...] = (
     (1, 1, 1, 1, 1),
     (0, 0, 0, 0, 0),
@@ -101,3 +100,9 @@ MAX_PLAYERS_PER_IP = int(os.environ.get("MAX_PLAYERS_PER_IP", "10"))
 # ASSUMPTION: every played spin is stored forever (no retention policy) and the history
 # API returns this many per page (env HISTORY_PAGE_SIZE).
 HISTORY_PAGE_SIZE = int(os.environ.get("HISTORY_PAGE_SIZE", "20"))
+
+# ASSUMPTION: login attempts are limited per account (the username submitted), so passwords
+# cannot be guessed at full speed: at most MAX_LOGIN_ATTEMPTS per LOGIN_ATTEMPT_WINDOW seconds
+# (env vars of the same names). Every attempt counts, including for unknown usernames.
+MAX_LOGIN_ATTEMPTS = int(os.environ.get("MAX_LOGIN_ATTEMPTS", "5"))
+LOGIN_ATTEMPT_WINDOW = int(os.environ.get("LOGIN_ATTEMPT_WINDOW", "300"))

@@ -1,5 +1,6 @@
-# Local development: Postgres and Redis plus two images, source mounted for hot reload.
+# Local DEVELOPMENT: Postgres and Redis plus two dev images, source mounted for hot reload.
 #   docker compose up --build
+# For the production build see docker-compose.prod.yml.
 # Frontend: http://localhost:3000   Backend API: http://localhost:8000/api/
 services:
   db:
@@ -25,7 +26,9 @@ services:
       retries: 20
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: dev
     ports:
       - "8000:8000"
     depends_on:
@@ -47,7 +50,9 @@ services:
       retries: 10
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
     ports:
       - "3000:3000"
     environment:

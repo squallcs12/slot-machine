@@ -6,12 +6,14 @@ from rest_framework.views import APIView
 
 from game.serializers.login_serializer import LoginSerializer
 from game.sessions import SessionLimitError, open_session
+from game.throttles.login_rate_throttle import LoginRateThrottle
 from game.views.player_payload import player_payload
 
 
 class LoginView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
+    throttle_classes = (LoginRateThrottle,)
 
     def post(self, request: Request) -> Response:
         serializer = LoginSerializer(data=request.data)

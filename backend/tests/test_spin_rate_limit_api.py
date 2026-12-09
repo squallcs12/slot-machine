@@ -3,23 +3,11 @@
 DRF's throttle timestamps come from SimpleRateThrottle.timer, which tests replace to move time.
 """
 
-import time
-from collections.abc import Iterator
-from contextlib import contextmanager
-from unittest.mock import patch
-
 from rest_framework.test import APIClient
-from rest_framework.throttling import SimpleRateThrottle
 
 from game import config
 from tests.conftest import PASSWORD
-
-
-@contextmanager
-def after(seconds: float) -> Iterator[None]:
-    moved = time.time() + seconds
-    with patch.object(SimpleRateThrottle, "timer", staticmethod(lambda: moved)):
-        yield
+from tests.helpers import after
 
 
 def spin(client: APIClient, bet: int = 100, **headers):

@@ -20,6 +20,7 @@ npm-debug.log*
 # Env / OS / editors
 .env
 .env.*
+!.env.example
 .DS_Store
 Thumbs.db
 .idea/

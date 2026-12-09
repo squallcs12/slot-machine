@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import LoginForm from "@/components/LoginForm";
 import PaylinesHelp from "@/components/PaylinesHelp";
@@ -32,6 +32,8 @@ export default function SlotMachine() {
   const [balance, setBalance] = useState(0);
   const [checking, setChecking] = useState(true);
   const [showLogin, setShowLogin] = useState(false);
+  // Sent with a spin so that retrying it cannot play twice; kept while the outcome is unknown.
+  const pendingKey = useRef<string | null>(null);
 
   // Restore the session from the stored token, if there is one.
   useEffect(() => {
@@ -47,6 +49,12 @@ export default function SlotMachine() {
   }, []);
 
   const bet = BET_LEVELS[level];
+
+  // A different bet is a different spin, so it gets a new key.
+  function changeLevel(next: number) {
+    pendingKey.current = null;
+    setLevel(next);
+  }
 
   async function handleLogin(name: string, password: string) {
     const player = await login(name, password);
@@ -65,11 +73,16 @@ export default function SlotMachine() {
   async function handleSpin() {
     setSpinning(true);
     setError(null);
+    pendingKey.current ??= crypto.randomUUID();
     try {
-      const next = await spin(bet);
+      const next = await spin(bet, pendingKey.current);
+      pendingKey.current = null;
       setResult(next);
       setBalance(next.balance);
     } catch (err) {
+      // A reply below 500 means the server decided; no reply or a 5xx means we cannot know
+      // whether the spin was played, so the next click retries it with the same key.
+      if (err instanceof ApiError && err.status < 500) pendingKey.current = null;
       if (err instanceof ApiError && err.status === 401) {
         clearToken();
         setUsername(null);
@@ -121,7 +134,7 @@ export default function SlotMachine() {
         <div className="controls">
           <button
             type="button"
-            onClick={() => setLevel(level - 1)}
+            onClick={() => changeLevel(level - 1)}
             disabled={spinning || level === 0}
           >
             Bet down
@@ -129,7 +142,7 @@ export default function SlotMachine() {
           <output aria-label="Bet">Bet: {formatAmount(bet)}</output>
           <button
             type="button"
-            onClick={() => setLevel(level + 1)}
+            onClick={() => changeLevel(level + 1)}
             disabled={spinning || level === BET_LEVELS.length - 1}
           >
             Bet up

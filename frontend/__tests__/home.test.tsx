@@ -121,7 +121,11 @@ describe("Home screen", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/spin", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Token tok" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Token tok",
+        "Idempotency-Key": expect.stringMatching(/^[0-9a-f-]{36}$/),
+      },
       body: JSON.stringify({ bet: 100 }),
     });
     expect(screen.getByLabelText("Balance")).toHaveTextContent("Balance: 9.10");
@@ -375,5 +379,100 @@ describe("Home screen", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient balance.");
     expect(screen.getByLabelText("Balance")).toHaveTextContent("Balance: 10.00");
+  });
+
+  describe("idempotency key", () => {
+    let keys: string[];
+
+    function spinKeys(): string[] {
+      return fetchMock.mock.calls
+        .filter(([url]) => url === "/api/spin")
+        .map(([, init]) => init.headers["Idempotency-Key"]);
+    }
+
+    beforeEach(() => {
+      let n = 0;
+      keys = [];
+      jest.spyOn(crypto, "randomUUID").mockImplementation(() => {
+        n += 1;
+        const key =
+          `00000000-0000-0000-0000-00000000000${n}` as `${string}-${string}-${string}-${string}-${string}`;
+        keys.push(key);
+        return key;
+      });
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("uses a new key for each spin once the server has answered", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(illustrationSpin));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(spinKeys()).toEqual(keys);
+      expect(new Set(spinKeys()).size).toBe(2);
+    });
+
+    it("retries with the same key after a network failure, so it cannot play twice", async () => {
+      fetchMock
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(jsonResponse(illustrationSpin));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(await screen.findByLabelText("Result")).toBeInTheDocument();
+      expect(spinKeys()).toEqual([keys[0], keys[0]]);
+      expect(keys).toHaveLength(1);
+    });
+
+    it("retries with the same key after a server error", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({}, 502))
+        .mockResolvedValueOnce(jsonResponse(illustrationSpin));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Spin failed (HTTP 502)");
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(await screen.findByLabelText("Result")).toBeInTheDocument();
+      expect(spinKeys()).toEqual([keys[0], keys[0]]);
+    });
+
+    it("uses a new key after the server refuses a spin", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ bet: ["Insufficient balance."] }, 400))
+        .mockResolvedValueOnce(jsonResponse(illustrationSpin));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient balance.");
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(await screen.findByLabelText("Result")).toBeInTheDocument();
+      expect(spinKeys()).toEqual(keys);
+      expect(keys).toHaveLength(2);
+    });
+
+    it("uses a new key when the bet changes after a failure", async () => {
+      fetchMock
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(jsonResponse(illustrationSpin));
+      await renderSignedIn();
+
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+      await screen.findByRole("alert");
+      await userEvent.click(screen.getByRole("button", { name: "Bet up" }));
+      await userEvent.click(screen.getByRole("button", { name: "Spin" }));
+
+      expect(await screen.findByLabelText("Result")).toBeInTheDocument();
+      expect(spinKeys()).toEqual(keys);
+      expect(keys).toHaveLength(2);
+    });
   });
 });
